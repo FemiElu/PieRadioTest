@@ -15,8 +15,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
         },
 }) }));
 
-const request = () => new NextRequest("http://localhost:3001/api/admin/partnerships", {
-    method: "POST", body: JSON.stringify(createDefaultPartnership()), headers: { "Content-Type": "application/json" },
+const request = (page = createDefaultPartnership()) => new NextRequest("http://localhost:3001/api/admin/partnerships", {
+    method: "POST", body: JSON.stringify(page), headers: { "Content-Type": "application/json" },
 });
 
 beforeEach(() => {
@@ -42,6 +42,13 @@ describe("creating a partnership page", () => {
         const response = await POST(request());
         expect(response.status).toBe(409);
         expect(await response.json()).toMatchObject({ code: "SLUG_IN_USE", existingPage: { id: "existing-page" } });
+    });
+
+    it("saves a draft with a second organization in the page content", async () => {
+        const draft = createDefaultPartnership();
+        draft.content.hero.secondPartner = { name: "Community Trust", logo: { src: "", alt: "" } };
+        expect((await POST(request(draft))).status).toBe(201);
+        expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ content: draft.content }));
     });
 
     it("rejects unauthenticated submissions before writing", async () => {

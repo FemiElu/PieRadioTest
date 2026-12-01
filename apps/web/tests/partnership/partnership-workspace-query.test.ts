@@ -70,4 +70,11 @@ describe("the shared partnership workspace", () => {
         expect(result.thumbnail_url).toBeNull();
         expect(result.content_valid).toBe(false);
     });
+
+    it("includes the second organization and uses its logo if earlier thumbnails are missing", () => {
+        const draft = createDefaultPartnership();
+        draft.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: "Community Trust logo" } };
+        const result = summarizePartnership({ ...row("draft-with-partners"), content: draft.content });
+        expect(result).toMatchObject({ brand_name: "Partner brand", second_partner_name: "Community Trust", thumbnail_url: "/trust.png" });
+    });
 });

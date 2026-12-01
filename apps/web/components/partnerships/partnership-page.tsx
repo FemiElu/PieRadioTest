@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 import { joinPartnershipWaitlist, type PartnershipWaitlistState } from "@/app/actions/partnership-waitlist";
 import { ShowPreviewDialog } from "@/components/shared/show-preview-dialog";
+import { getPartnershipOrganizations } from "@/lib/partnerships/organizations";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
 
 type Props = { page: PartnershipPage; preview?: boolean };
@@ -16,6 +17,9 @@ const initialState: PartnershipWaitlistState = { message: "" };
 
 export function PartnershipPageView({ page, preview = false }: Props) {
     const { content: c } = page;
+    const organizations = getPartnershipOrganizations(page);
+    const organizationNames = organizations.map(({ name }) => name.trim()).filter(Boolean);
+    const heroLogos = [c.hero.stationLogo, ...organizations.map(({ logo }) => logo)].filter(({ src }) => src.trim());
     const [state, action, pending] = useActionState(joinPartnershipWaitlist.bind(null, page.slug), initialState);
     const [episodes, setEpisodes] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
@@ -44,8 +48,17 @@ export function PartnershipPageView({ page, preview = false }: Props) {
             {c.hero.background.src && <div className="absolute inset-0">{image(c.hero.background, "object-cover object-center")}</div>}
             <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/30"/><div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20"/>
             <div className="container relative mx-auto flex min-h-[360px] max-w-screen-2xl flex-col justify-center px-4 py-16 sm:min-h-[420px] sm:py-20 md:px-8 lg:min-h-[540px] lg:py-24 xl:min-h-[640px]">
-                <div className="mb-12 flex items-center gap-5">{c.hero.stationLogo.src && <div className="relative h-14 w-36">{image(c.hero.stationLogo, "object-contain")}</div>}<span className="text-2xl text-white/50">×</span>{c.hero.partnerLogo.src && <div className="relative h-14 w-36">{image(c.hero.partnerLogo, "object-contain")}</div>}</div>
-                <p className="mb-3 text-sm font-bold uppercase tracking-[.25em] text-orange-300">{page.brand_name} × Pie Radio</p>
+                {heroLogos.length > 0 && (
+                    <div className="mb-12 flex flex-wrap items-center gap-x-5 gap-y-3">
+                        {heroLogos.map((logo, index) => (
+                            <div className="flex items-center gap-5" key={index}>
+                                {index > 0 && <span aria-hidden="true" className="text-2xl text-white/50">×</span>}
+                                <div className="relative h-14 w-28 min-[400px]:w-36">{image(logo, "object-contain")}</div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                <p className="mb-3 text-sm font-bold uppercase tracking-[.25em] text-orange-300 [overflow-wrap:anywhere]">{[...organizationNames, "Pie Radio"].join(" × ")}</p>
                 <h1 className="mb-4 max-w-4xl text-3xl font-bold leading-tight tracking-tight sm:mb-6 sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">{c.hero.title} <span className="gradient-text">{c.hero.accentTitle}</span></h1>
                 <PartnershipRichText value={c.hero.intro} className="mb-6 max-w-2xl text-sm leading-relaxed text-zinc-300 sm:mb-8 sm:text-base lg:text-lg" />
                 {c.hero.showHeading && <h2 className="mt-9 text-2xl font-black uppercase">{c.hero.showHeading}</h2>}

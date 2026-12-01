@@ -25,10 +25,28 @@ describe("PartnershipPageView", () => {
     it("renders the fixed section order and partner supplied content", () => {
         render(React.createElement(PartnershipPageView, { page, preview: true }));
         expect(screen.getByText("A Pie Radio partnership")).toBeInTheDocument();
+        expect(screen.getByText("Sample × Pie Radio")).toBeInTheDocument();
+        expect(screen.queryByText("×", { exact: true })).not.toBeInTheDocument();
         expect(screen.getByText("Sneak Peek")).toBeInTheDocument();
         expect(screen.getByText("Exclusive Event")).toBeInTheDocument();
         expect(screen.getByText("Stay Connected")).toBeInTheDocument();
         expect(screen.getByText("Something is on the way")).toBeInTheDocument();
         expect(screen.getByText("Waitlist form is disabled in preview.")).toBeInTheDocument();
+    });
+
+    it.each([true, false])("renders both organizations in order when preview is %s", (preview) => {
+        const content = structuredClone(page.content);
+        content.hero.partnerLogo = { src: "/assets/sample.png", alt: "Sample logo" };
+        content.hero.secondPartner = { name: "Community Trust", logo: { src: "/assets/trust.png", alt: "Community Trust logo" } };
+        render(React.createElement(PartnershipPageView, { page: { ...page, content }, preview }));
+
+        expect(screen.getByText("Sample × Community Trust × Pie Radio")).toBeInTheDocument();
+        expect(screen.getAllByRole("img").map(image => image.getAttribute("alt"))).toEqual([
+            "Pie Radio logo", "Sample logo", "Community Trust logo",
+        ]);
+        for (const separator of screen.getAllByText("×", { exact: true })) {
+            expect(separator).toHaveAttribute("aria-hidden", "true");
+        }
+        expect(screen.getAllByText("×", { exact: true })).toHaveLength(2);
     });
 });

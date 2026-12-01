@@ -30,11 +30,13 @@ describe("partnership draft folders", () => {
     it("shows three cards and clears selection on the next bookmarked page", async () => {
         const third = summary("three", "Autumn launch");
         const fourth = summary("four", "Spring launch");
-        vi.stubGlobal("fetch", vi.fn(async (url: string) => json(payload(url.endsWith("page=2") ? [fourth] : [ready, blocked, third], {
+        const joint = { ...ready, second_partner_name: "Community Trust" };
+        vi.stubGlobal("fetch", vi.fn(async (url: string) => json(payload(url.endsWith("page=2") ? [fourth] : [joint, blocked, third], {
             meta: { page: url.endsWith("page=2") ? 2 : 1, pageSize: 3, total: 4, totalPages: 2, counts: { draft: 4, published: 1, archived: 0 } },
         }))));
         const { rerender } = render(<PartnershipWorkspace status="draft" />);
         await screen.findByText("Summer launch");
+        expect(screen.getByText("Brand one × Community Trust")).toBeInTheDocument();
         expect(screen.getAllByRole("article")).toHaveLength(3);
         fireEvent.click(screen.getByLabelText("Select Summer launch"));
         expect(screen.getByRole("button", { name: "Publish selected" })).toBeEnabled();

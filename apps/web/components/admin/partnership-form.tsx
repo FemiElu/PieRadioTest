@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImageField } from "@/components/partnerships/image-field";
 import { MarkdownEditor } from "@/components/partnerships/markdown-editor";
 import { PartnershipEpisodeManager } from "@/components/partnerships/episode-manager";
-import { isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
+import { createDefaultPartnership, isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
 import { CreatePartnershipSchema, type CreatePartnershipInput } from "@/lib/partnerships/schema";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
 import { notifyPartnershipsUpdated } from "@/lib/partnerships/navigation";
@@ -70,6 +70,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const requestPending = useRef(false);
     const createdPageId = useRef<string | null>(null);
     const latestUpdatedAt = useRef(initialData?.updated_at ?? "");
+    const secondPartnerEntry = useRef(0);
     const initialForm: CreatePartnershipInput = initialData
         ? {
             slug: initialData.slug,
@@ -80,22 +81,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
             status: initialData.status,
             content: initialData.content,
         }
-        : {
-            slug: "",
-            title: "New partnership",
-            brand_name: "Partner brand",
-            description: "",
-            social_image_url: "",
-            status: "draft",
-            content: {
-                hero: { background: { src: "", alt: "" }, stationLogo: { src: "/assets/logo.png", alt: "Pie Radio logo" }, partnerLogo: { src: "", alt: "" }, title: "A Pie Radio partnership", accentTitle: "Brand collaboration", intro: "Add the partnership introduction here.", showHeading: "Featured radio show", showDetails: "Add the show schedule, presenters and details here.", closing: "Add details about the final event or collaboration here.", capacity: "", waitlistCta: "Join the Waitlist", pressCta: "See Press Release", pressHref: "/press", audioCta: "Listen to the Show" },
-                gallery: { eyebrow: "Sneak Peek", title: "Behind the Scenes", images: [] },
-                event: { flyer: { src: "", alt: "" }, badge: "Exclusive Event", title: "Partner", accentTitle: "Event", subtitle: "Pie Radio · Exclusive Live Event", tags: ["Live DJ sets", "Special guests"], facts: [{ label: "Venue", value: "Add venue details" }, { label: "Date & Time", value: "Add date and time" }, { label: "Entry", value: "Add ticket or entry details" }], fullNameLabel: "Full name", fullNamePlaceholder: "Your name", emailLabel: "Email address", emailPlaceholder: "you@example.com", consent: "I agree to receive updates about this event.", submitLabel: "Join the Waitlist", successTitle: "You’re in!", successMessage: "We’ll send event updates to your email." },
-                socials: { eyebrow: "Follow the vibe", title: "Stay Connected", links: [{ platform: "instagram", label: "Instagram", href: "" }, { platform: "twitter", label: "X (Twitter)", href: "" }, { platform: "facebook", label: "Facebook", href: "" }] },
-                closing: { badge: "Coming Soon", title: "Something is on the way", body: "Add the closing message for this partnership." },
-                audio: { showName: "Partner Radio Show", brandName: "Partner brand", description: "Listen back to the latest episodes of our sponsored show.", eyebrow: "Partner Spotlight", footer: "Powered by Pie Radio" },
-            },
-        };
+        : { ...createDefaultPartnership(), slug: "" };
 
     const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initialForm));
     useEffect(() => { setMounted(true); }, []);
@@ -107,6 +93,9 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const { register, watch, setValue, handleSubmit, formState: { errors } } = form;
     const data = watch();
     const content = data.content;
+    const secondPartner = content.hero.secondPartner;
+    const secondPartnerKey = secondPartnerEntry.current;
+    const secondPartnerErrors = errors.content?.hero?.secondPartner;
     const isPublished = data.status === "published";
     const saveLabel = isPublished ? savedStatus === "published" ? "Save live changes" : "Publish page" : data.status === "archived" ? "Save archived page" : "Save draft";
     const isDirty = JSON.stringify(data) !== savedSnapshot;
@@ -117,6 +106,16 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const setImage = (path: FieldPath<CreatePartnershipInput>, next: { src: string; alt: string }) => {
         setValue(`${path}.src` as FieldPath<CreatePartnershipInput>, next.src, { shouldDirty: true, shouldValidate: true });
         setValue(`${path}.alt` as FieldPath<CreatePartnershipInput>, next.alt, { shouldDirty: true, shouldValidate: true });
+    };
+
+    const setSecondPartner = (next: typeof secondPartner) => {
+        secondPartnerEntry.current += 1;
+        setValue("content.hero.secondPartner", next, { shouldDirty: true, shouldValidate: true });
+    };
+
+    const setSecondPartnerLogo = (logo: { src: string; alt: string }) => {
+        if (secondPartnerKey !== secondPartnerEntry.current) return;
+        setValue("content.hero.secondPartner.logo", logo, { shouldDirty: true, shouldValidate: true });
     };
 
     const save = async (values: CreatePartnershipInput) => {
@@ -250,6 +249,45 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                     <ImageField pageId={initialData?.id} label="Pie Radio logo" {...content.hero.stationLogo} onChange={(next) => setImage("content.hero.stationLogo", next)} />
                     <ImageField pageId={initialData?.id} label="Partner logo" {...content.hero.partnerLogo} onChange={(next) => setImage("content.hero.partnerLogo", next)} />
                 </div>
+                {secondPartner ? (
+                    <div className="space-y-4 rounded-2xl border border-border/60 p-4" key={secondPartnerKey}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="font-bold text-[#141827]">Second organization</h3>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setSecondPartner(null)}>Remove second organization</Button>
+                        </div>
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-2">
+                                <label htmlFor={`${pageFormId}-second-organization`} className="text-sm font-bold text-[#141827]">Second organization name</label>
+                                <Input
+                                    id={`${pageFormId}-second-organization`}
+                                    value={secondPartner.name}
+                                    maxLength={120}
+                                    aria-invalid={Boolean(secondPartnerErrors?.name)}
+                                    onChange={(event) => setValue("content.hero.secondPartner.name", event.target.value, { shouldDirty: true, shouldValidate: true })}
+                                />
+                                {secondPartnerErrors?.name && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.name.message}</p>}
+                            </div>
+                            <div className="space-y-2">
+                                <ImageField
+                                    pageId={initialData?.id}
+                                    label="Second organization logo"
+                                    {...secondPartner.logo}
+                                    onChange={setSecondPartnerLogo}
+                                    onUpload={(src) => {
+                                        const logo = form.getValues("content.hero.secondPartner")?.logo;
+                                        if (logo) setSecondPartnerLogo({ ...logo, src });
+                                    }}
+                                />
+                                {secondPartnerErrors?.logo?.src && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.logo.src.message}</p>}
+                                {secondPartnerErrors?.logo?.alt && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.logo.alt.message}</p>}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    <Button type="button" variant="outline" onClick={() => setSecondPartner({ name: "", logo: { src: "", alt: "" } })}>
+                        <Plus className="mr-2 h-4 w-4" /> Add second organization
+                    </Button>
+                )}
                 <div className="grid gap-4 sm:grid-cols-2">
                     {text("content.hero.title", "Headline", "Turning Up the Flavor.")}
                     {text("content.hero.accentTitle", "Highlighted headline", "Turning Up the Volume.")}

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@packages/types";
 import { CreatePartnershipSchema } from "./schema";
+import { getPartnershipOrganizations } from "./organizations";
 import type { PartnershipPageRow } from "./queries";
 import type { PartnershipStatus, PartnershipSummary, PartnershipWorkspaceResponse } from "./admin-types";
 import { getPartnershipPublishIssues } from "@/components/partnerships/default-content";
@@ -14,11 +15,14 @@ function safeImage(value: string | undefined): string | null {
 
 export function summarizePartnership(row: PartnershipPageRow): PartnershipSummary {
     const parsed = CreatePartnershipSchema.safeParse(row);
+    const organizations = parsed.success ? getPartnershipOrganizations(parsed.data) : [];
+    const organizationThumbnail = organizations.map(({ logo }) => safeImage(logo.src)).find(Boolean);
     return {
         id: row.id, title: row.title, slug: row.slug, brand_name: row.brand_name,
+        second_partner_name: organizations[1]?.name.trim() || undefined,
         status: row.status as PartnershipStatus, updated_at: row.updated_at,
         thumbnail_url: safeImage(row.social_image_url) ?? (parsed.success
-            ? safeImage(parsed.data.content.hero.background.src) ?? safeImage(parsed.data.content.hero.partnerLogo.src)
+            ? safeImage(parsed.data.content.hero.background.src) ?? organizationThumbnail ?? null
             : null),
         content_valid: parsed.success,
         publish_issues: parsed.success
