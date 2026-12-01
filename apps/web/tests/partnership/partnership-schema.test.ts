@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CreatePartnershipSchema, DEFAULT_PARTNERSHIP_THEME, UpdatePartnershipSchema } from "@/lib/partnerships/schema";
-import { createDefaultPartnership, isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
+import { createDefaultPartnership, getPartnershipPublishIssues, isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
+
+import { getPartnershipOptions } from "@/lib/partnerships/options";
 
 describe("partnership page content", () => {
     it("loads older saved content without a theme using the original palette", () => {
@@ -80,5 +82,35 @@ describe("partnership page content", () => {
         expect(isPartnershipReadyToPublish(draft)).toContain("second organization’s logo");
         draft.content.hero.secondPartner.logo = { src: "/trust.png", alt: "Community Trust logo" };
         expect(isPartnershipReadyToPublish(draft)).toBeNull();
+    });
+
+    it("keeps legacy features enabled and requires complete fields only for enabled features", () => {
+        const draft = createDefaultPartnership();
+        const content = draft.content;
+        const { options: _options, ...legacy } = content;
+        expect(getPartnershipOptions(legacy)).toEqual({ waitlist: "open", pressRelease: true, radioShow: true });
+        expect(getPartnershipOptions(content)).toEqual({ waitlist: "off", pressRelease: false, radioShow: false });
+
+        content.hero.background = { src: "/hero.webp", alt: "Hero" };
+        content.hero.partnerLogo = { src: "/partner.png", alt: "Partner" };
+        content.event.flyer = { src: "/flyer.webp", alt: "Flyer" };
+        content.gallery.images = [{ src: "/gallery.webp", alt: "Event" }];
+        content.socials.links.forEach((link) => { link.href = "https://example.com"; });
+        content.hero.waitlistCta = "";
+        content.event.consent = "";
+        content.event.emailLabel = "";
+        content.hero.pressCta = "";
+        content.hero.showDetails = "";
+
+        expect(CreatePartnershipSchema.safeParse(draft).success).toBe(true);
+        expect(getPartnershipPublishIssues(draft)).toEqual([]);
+        content.options = { waitlist: "closed", pressRelease: false, radioShow: false };
+        expect(getPartnershipPublishIssues(draft)).toEqual([]);
+        content.options = { waitlist: "open", pressRelease: true, radioShow: true };
+        expect(getPartnershipPublishIssues(draft)).toEqual([
+            expect.stringContaining("waitlist"),
+            expect.stringContaining("press release"),
+            expect.stringContaining("radio show"),
+        ]);
     });
 });

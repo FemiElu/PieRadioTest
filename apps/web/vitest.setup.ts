@@ -7,13 +7,15 @@ if (typeof window !== "undefined" && !("ResizeObserver" in window)) {
       constructor(private callback: ResizeObserverCallback) {}
       observe(target: Element) {
         queueMicrotask(() => {
+          const rect = target.getBoundingClientRect();
+          const size = { inlineSize: rect.width, blockSize: rect.height };
           this.callback(
             [
               {
                 target,
-                contentRect: {} as DOMRectReadOnly,
-                borderBoxSize: [],
-                contentBoxSize: [],
+                contentRect: rect,
+                borderBoxSize: [size],
+                contentBoxSize: [size],
                 devicePixelContentBoxSize: [],
               } as ResizeObserverEntry,
             ],

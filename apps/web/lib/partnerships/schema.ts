@@ -59,10 +59,10 @@ export const PartnershipContentSchema = z.object({
         showDetails: textSchema(),
         closing: textSchema(),
         capacity: textSchema(500),
-        waitlistCta: z.string().min(1).max(80),
-        pressCta: z.string().min(1).max(80),
-        pressHref: z.string().min(1).pipe(contentHrefSchema),
-        audioCta: z.string().min(1).max(80),
+        waitlistCta: textSchema(80),
+        pressCta: textSchema(80),
+        pressHref: contentHrefSchema,
+        audioCta: textSchema(80),
         secondPartner: z.object({
             name: textSchema(120),
             logo: assetSchema,
@@ -84,13 +84,13 @@ export const PartnershipContentSchema = z.object({
             label: z.string().min(1).max(100),
             value: textSchema(500),
         })).length(3),
-        fullNameLabel: z.string().min(1).max(100),
+        fullNameLabel: textSchema(100),
         fullNamePlaceholder: textSchema(120),
-        emailLabel: z.string().min(1).max(100),
+        emailLabel: textSchema(100),
         emailPlaceholder: textSchema(120),
         consent: textSchema(500),
-        submitLabel: z.string().min(1).max(80),
-        successTitle: z.string().min(1).max(120),
+        submitLabel: textSchema(80),
+        successTitle: textSchema(120),
         successMessage: textSchema(500),
     }),
     socials: z.object({
@@ -108,12 +108,17 @@ export const PartnershipContentSchema = z.object({
         body: textSchema(800),
     }),
     audio: z.object({
-        showName: z.string().min(1).max(120),
-        brandName: z.string().min(1).max(120),
+        showName: textSchema(120),
+        brandName: textSchema(120),
         description: textSchema(500),
         eyebrow: textSchema(120),
         footer: textSchema(120),
     }),
+    options: z.object({
+        waitlist: z.enum(["off", "open", "closed"]),
+        pressRelease: z.boolean(),
+        radioShow: z.boolean(),
+    }).optional(),
 });
 
 export type PartnershipContent = z.infer<typeof PartnershipContentSchema>;

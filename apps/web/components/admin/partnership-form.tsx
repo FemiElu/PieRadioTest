@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, type FieldPath, type UseFormRegister } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowUpRight, CheckCircle2, ChevronLeft, Clock3, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronLeft, Clock3, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { ImageField } from "@/components/partnerships/image-field";
 import { PartnershipThemeEditor } from "@/components/partnerships/theme-editor";
 import { MarkdownEditor } from "@/components/partnerships/markdown-editor";
@@ -17,6 +18,7 @@ import { PartnershipEpisodeManager } from "@/components/partnerships/episode-man
 import { createDefaultPartnership, isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
 import { CreatePartnershipSchema, type CreatePartnershipInput } from "@/lib/partnerships/schema";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
+import { getPartnershipOptions, type PartnershipOptions } from "@/lib/partnerships/options";
 import { notifyPartnershipsUpdated } from "@/lib/partnerships/navigation";
 
 type PartnershipFormProps = { initialData?: PartnershipPage };
@@ -46,12 +48,15 @@ function TextField({
     );
 }
 
-function Section({ title, description, children, open = false }: { title: string; description: string; children: React.ReactNode; open?: boolean }) {
+function Section({ title, description, children, open = false, showChevron = false }: { title: string; description: string; children: React.ReactNode; open?: boolean; showChevron?: boolean }) {
     return (
         <details open={open} className="group rounded-3xl border border-border/50 bg-white">
-            <summary className="cursor-pointer list-none p-6 [&::-webkit-details-marker]:hidden sm:p-8">
-                <span className="text-lg font-bold text-[#141827]">{title}</span>
-                <span className="mt-1 block text-sm text-zinc-500">{description}</span>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-6 [&::-webkit-details-marker]:hidden sm:p-8">
+                <span>
+                    <span className="text-lg font-bold text-[#141827]">{title}</span>
+                    <span className="mt-1 block text-sm text-zinc-500">{description}</span>
+                </span>
+                {showChevron && <ChevronDown aria-hidden="true" className="h-5 w-5 shrink-0 text-zinc-500 transition-transform group-open:rotate-180 motion-reduce:transition-none" />}
             </summary>
             <div className="space-y-6 border-t border-border/50 px-6 py-6 sm:px-8">{children}</div>
         </details>
@@ -94,6 +99,11 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const { register, watch, setValue, handleSubmit, formState: { errors } } = form;
     const data = watch();
     const content = data.content;
+    const options = getPartnershipOptions(content);
+    const acceptsSignups = options.waitlist === "open";
+    const setOptions = (change: Partial<PartnershipOptions>) => {
+        setValue("content.options", { ...options, ...change }, { shouldDirty: true, shouldValidate: true });
+    };
     const secondPartner = content.hero.secondPartner;
     const secondPartnerKey = secondPartnerEntry.current;
     const secondPartnerErrors = errors.content?.hero?.secondPartner;
@@ -248,11 +258,11 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                 {savedStatus !== "published" && isPublished && <p className="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-950">Saving will publish this page on the public website. Its URL will be locked after publishing.</p>}
             </section>
 
-            <Section title="Appearance" description="Choose colors that reflect your partner's brand. The hero keeps its photo overlay for readable text." open>
+            <Section title="Appearance" description="Color palette and live preview." showChevron>
                 <PartnershipThemeEditor theme={content.theme} onChange={setThemeColor} />
             </Section>
 
-            <Section title="1. Hero" description="Logos, headline, partnership copy, show details and calls to action." open>
+            <Section title="1. Hero" description="Logos, headline, partnership copy and press release." open>
                 <div className="grid gap-4 md:grid-cols-3">
                     <ImageField pageId={initialData?.id} label="Hero background" {...content.hero.background} onChange={(next) => setImage("content.hero.background", next)} />
                     <ImageField pageId={initialData?.id} label="Pie Radio logo" {...content.hero.stationLogo} onChange={(next) => setImage("content.hero.stationLogo", next)} />
@@ -302,15 +312,22 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                     {text("content.hero.accentTitle", "Highlighted headline", "Turning Up the Volume.")}
                 </div>
                 {rich("content.hero.intro", "Partnership introduction", content.hero.intro, 6)}
-                {text("content.hero.showHeading", "Radio show heading")}
-                {rich("content.hero.showDetails", "Radio show details", content.hero.showDetails, 6)}
                 {rich("content.hero.closing", "Closing event copy", content.hero.closing, 3)}
                 {text("content.hero.capacity", "Capacity or signup note")}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {text("content.hero.waitlistCta", "Waitlist button label")}
-                    {text("content.hero.pressCta", "Press button label")}
-                    {text("content.hero.pressHref", "Press link", "/press")}
-                    {text("content.hero.audioCta", "Audio button label")}
+                <div className="space-y-4 rounded-2xl border border-border/60 p-4">
+                    <div className="flex items-center gap-3">
+                        <Switch id="partnership-press-release" checked={options.pressRelease} onCheckedChange={(pressRelease) => setOptions({ pressRelease })} />
+                        <label htmlFor="partnership-press-release" className="text-sm font-bold text-[#141827]">Show press release button</label>
+                    </div>
+                    {options.pressRelease && (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {text("content.hero.pressCta", "Press button label")}
+                            <div className="space-y-2">
+                                {text("content.hero.pressHref", "Press link", "/press or https://…")}
+                                {errors.content?.hero?.pressHref && <p className="text-xs text-red-600" role="alert">{errors.content.hero.pressHref.message}</p>}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </Section>
 
@@ -330,19 +347,13 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                 </div>
             </Section>
 
-            <Section title="3. Event and waitlist" description="Flyer, event facts, form labels and consent wording.">
+            <Section title="3. Event and waitlist" description="Event flyer, details and optional sign-ups.">
                 <ImageField pageId={initialData?.id} label="Event flyer" {...content.event.flyer} onChange={(next) => setImage("content.event.flyer", next)} />
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {text("content.event.badge", "Event badge")}
                     {text("content.event.title", "Event title")}
                     {text("content.event.accentTitle", "Highlighted event title")}
                     {text("content.event.subtitle", "Event subtitle")}
-                    {text("content.event.fullNameLabel", "Name field label")}
-                    {text("content.event.fullNamePlaceholder", "Name placeholder")}
-                    {text("content.event.emailLabel", "Email field label")}
-                    {text("content.event.emailPlaceholder", "Email placeholder")}
-                    {text("content.event.submitLabel", "Submit button label")}
-                    {text("content.event.successTitle", "Success title")}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-3">
                     {content.event.facts.map((fact, index) => (
@@ -359,14 +370,47 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                     <label htmlFor="event-tags" className="text-sm font-bold text-[#141827]">Event tags</label>
                     <Textarea id="event-tags" rows={2} value={content.event.tags.join("\n")} onChange={(event) => setValue("content.event.tags", event.target.value.split("\n").slice(0, 8), { shouldDirty: true })} placeholder="One tag per line" />
                 </div>
-                <div className="space-y-2">
-                    <label htmlFor="event-consent" className="text-sm font-bold text-[#141827]">Optional marketing consent copy</label>
-                    <Textarea id="event-consent" rows={3} {...register("content.event.consent")} />
-                    <p className="text-xs text-zinc-500">The checkbox stays optional. This wording does not replace a legal consent review.</p>
-                </div>
-                <div className="space-y-2">
-                    <label htmlFor="event-success-message" className="text-sm font-bold text-[#141827]">Waitlist confirmation message</label>
-                    <Textarea id="event-success-message" rows={2} {...register("content.event.successMessage")} />
+                <div className="space-y-4 rounded-2xl border border-border/60 p-4">
+                    <div className="space-y-2">
+                        <label htmlFor="partnership-waitlist-mode" className="text-sm font-bold text-[#141827]">Waitlist</label>
+                        <select
+                            id="partnership-waitlist-mode"
+                            value={options.waitlist}
+                            aria-describedby="partnership-waitlist-help"
+                            onChange={(event) => setOptions({ waitlist: event.target.value as PartnershipOptions["waitlist"] })}
+                            className="block h-10 w-full rounded-md border border-input bg-white px-3 text-sm sm:max-w-xs"
+                        >
+                            <option value="off">No waitlist</option>
+                            <option value="open">Accept sign-ups</option>
+                            <option value="closed">Sign-ups closed</option>
+                        </select>
+                        <p id="partnership-waitlist-help" className="text-xs text-zinc-500">
+                            {acceptsSignups ? "Visitors can join the waitlist."
+                                : options.waitlist === "closed" ? "Visitors see a notice that sign-ups have closed."
+                                    : "Visitors see the event details without a waitlist."}
+                        </p>
+                    </div>
+                    <fieldset disabled={!acceptsSignups} className="space-y-4 disabled:opacity-60">
+                        <legend className="sr-only">Waitlist form settings</legend>
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            {text("content.hero.waitlistCta", "Waitlist button label")}
+                            {text("content.event.fullNameLabel", "Name field label")}
+                            {text("content.event.fullNamePlaceholder", "Name placeholder")}
+                            {text("content.event.emailLabel", "Email field label")}
+                            {text("content.event.emailPlaceholder", "Email placeholder")}
+                            {text("content.event.submitLabel", "Submit button label")}
+                            {text("content.event.successTitle", "Success title")}
+                        </div>
+                        <div className="space-y-2">
+                            <label htmlFor="event-consent" className="text-sm font-bold text-[#141827]">Marketing consent wording</label>
+                            <Textarea id="event-consent" rows={3} {...register("content.event.consent")} />
+                            <p className="text-xs text-zinc-500">The checkbox stays optional. This wording does not replace a legal consent review.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <label htmlFor="event-success-message" className="text-sm font-bold text-[#141827]">Waitlist confirmation message</label>
+                            <Textarea id="event-success-message" rows={2} {...register("content.event.successMessage")} />
+                        </div>
+                    </fieldset>
                 </div>
             </Section>
 
@@ -397,17 +441,28 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                 </div>
             </Section>
 
-            <Section title="Audio player" description="The label and copy above the linked partnership mixes.">
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {text("content.audio.showName", "Show name")}
-                    {text("content.audio.brandName", "Audio brand name")}
-                    {text("content.audio.eyebrow", "Dialog eyebrow")}
-                    {text("content.audio.footer", "Dialog footer")}
+            <Section title="Radio show" description="Show details and the player for published mixes." open>
+                <div className="flex items-center gap-3">
+                    <Switch id="partnership-radio-show" checked={options.radioShow} onCheckedChange={(radioShow) => setOptions({ radioShow })} />
+                    <label htmlFor="partnership-radio-show" className="text-sm font-bold text-[#141827]">Feature a radio show</label>
                 </div>
-                <div className="space-y-2">
-                    <label htmlFor="audio-description" className="text-sm font-bold text-[#141827]">Dialog description</label>
-                    <Textarea id="audio-description" rows={2} {...register("content.audio.description")} />
-                </div>
+                {options.radioShow && (
+                    <div className="space-y-6">
+                        {text("content.hero.showHeading", "Radio show heading")}
+                        {rich("content.hero.showDetails", "Radio show details", content.hero.showDetails, 6)}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {text("content.hero.audioCta", "Audio button label")}
+                            {text("content.audio.showName", "Show name")}
+                            {text("content.audio.brandName", "Audio brand name")}
+                            {text("content.audio.eyebrow", "Dialog eyebrow")}
+                            {text("content.audio.footer", "Dialog footer")}
+                        </div>
+                        <div className="space-y-2">
+                            <label htmlFor="audio-description" className="text-sm font-bold text-[#141827]">Dialog description</label>
+                            <Textarea id="audio-description" rows={2} {...register("content.audio.description")} />
+                        </div>
+                    </div>
+                )}
             </Section>
 
             {serverError && <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">{serverError}</p>}

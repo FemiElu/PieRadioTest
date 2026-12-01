@@ -65,6 +65,10 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
         if (hero.secondPartner === undefined && current.content.hero.secondPartner !== undefined) {
             hero.secondPartner = current.content.hero.secondPartner;
         }
+        // An older editor can save the document without sending the feature settings.
+        if (input.content.options === undefined && current.content.options !== undefined) {
+            input.content.options = current.content.options;
+        }
         if (status === "published") {
             const readinessError = isPartnershipReadyToPublish({ ...input, status });
             if (readinessError) return NextResponse.json({ error: readinessError }, { status: 422 });

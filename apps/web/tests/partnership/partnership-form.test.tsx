@@ -17,6 +17,67 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("saving a partnership page", () => {
+    it("opens Appearance on request and retains color edits when it closes", () => {
+        render(<PartnershipForm />);
+        const summary = screen.getByText("Appearance", { exact: true }).closest("summary")!;
+        const section = summary.closest("details")!;
+        expect(section.open).toBe(false);
+
+        fireEvent.click(summary);
+        expect(section.open).toBe(true);
+        fireEvent.change(screen.getByRole("textbox", { name: "Brand color" }), { target: { value: "#123ABC" } });
+        expect(section.open).toBe(true);
+
+        fireEvent.click(summary);
+        expect(section.open).toBe(false);
+        fireEvent.click(summary);
+        expect(screen.getByRole("textbox", { name: "Brand color" })).toHaveValue("#123ABC");
+    });
+
+    it("disables waitlist fields and saves the optional settings without clearing the copy", async () => {
+        const fetch = vi.fn(async (_url: string, _options?: RequestInit) => new Response(JSON.stringify({
+            id: "saved-page", slug: "options-test", updated_at: "2026-11-04T10:00:00.000Z",
+        }), { status: 201 }));
+        vi.stubGlobal("fetch", fetch);
+        render(<PartnershipForm />);
+        fireEvent.change(screen.getByLabelText("Page URL"), { target: { value: "options-test" } });
+        fireEvent.click(screen.getByText("3. Event and waitlist"));
+
+        const mode = screen.getByLabelText("Waitlist");
+        const nameLabel = screen.getByLabelText("Name field label");
+        const pressSwitch = screen.getByRole("switch", { name: "Show press release button" });
+        const showSwitch = screen.getByRole("switch", { name: "Feature a radio show" });
+        expect(mode).toHaveValue("off");
+        expect(nameLabel).toBeDisabled();
+        expect(screen.getByLabelText("Event flyer image URL")).toBeEnabled();
+        expect(pressSwitch).not.toBeChecked();
+        expect(showSwitch).not.toBeChecked();
+
+        fireEvent.change(mode, { target: { value: "open" } });
+        expect(nameLabel).toBeEnabled();
+        fireEvent.change(nameLabel, { target: { value: "Attendee name" } });
+        fireEvent.change(mode, { target: { value: "closed" } });
+        expect(nameLabel).toBeDisabled();
+
+        fireEvent.click(pressSwitch);
+        fireEvent.change(screen.getByLabelText("Press link"), { target: { value: "/press/campaign" } });
+        fireEvent.click(pressSwitch);
+        expect(screen.queryByLabelText("Press link")).not.toBeInTheDocument();
+        fireEvent.click(pressSwitch);
+        expect(screen.getByLabelText("Press link")).toHaveValue("/press/campaign");
+        fireEvent.click(showSwitch);
+        fireEvent.change(screen.getByLabelText("Radio show heading"), { target: { value: "Weekend special" } });
+        fireEvent.click(showSwitch);
+
+        fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+        expect(body.content.options).toEqual({ waitlist: "closed", pressRelease: true, radioShow: false });
+        expect(body.content.event.fullNameLabel).toBe("Attendee name");
+        expect(body.content.hero.showHeading).toBe("Weekend special");
+        expect(body.content.hero.pressHref).toBe("/press/campaign");
+    });
+
     it("saves an incomplete second organization, reopens it, and sends an explicit removal", async () => {
         const version = "2026-11-04T10:00:00.000Z";
         const initialData: PartnershipPage = {
