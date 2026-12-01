@@ -13,7 +13,7 @@ const page = {
     brand_name: "Sample",
     description: "A sample partnership page",
     social_image_url: "",
-    content: createDefaultPartnership().content,
+    content: { ...createDefaultPartnership().content, options: undefined },
     status: "draft" as const,
     created_by: null,
     created_at: "2026-01-01T00:00:00.000Z",
@@ -57,5 +57,40 @@ describe("PartnershipPageView", () => {
             expect(separator).toHaveAttribute("aria-hidden", "true");
         }
         expect(screen.getAllByText("×", { exact: true })).toHaveLength(2);
+    });
+
+    it.each(["off", "closed", "open"] as const)("renders the event flyer when the waitlist is %s", (waitlist) => {
+        const content = createDefaultPartnership().content;
+        content.options = { waitlist, pressRelease: false, radioShow: false };
+        content.event.flyer = { src: "/assets/event.webp", alt: "Event flyer" };
+        content.hero.pressHref = "/press";
+        render(<PartnershipPageView page={{ ...page, content }} />);
+
+        expect(screen.getByRole("img", { name: "Event flyer" })).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "See Press Release" })).not.toBeInTheDocument();
+        expect(screen.queryByText("Featured radio show")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Listen to the Show" })).not.toBeInTheDocument();
+        if (waitlist === "open") {
+            expect(screen.getByRole("link", { name: "Join the Waitlist" })).toHaveAttribute("href", "#waitlist");
+            expect(screen.getByLabelText("Email address")).toBeInTheDocument();
+        } else {
+            expect(screen.queryByRole("link", { name: "Join the Waitlist" })).not.toBeInTheDocument();
+            expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+        }
+        expect(Boolean(screen.queryByText("Sign-ups are closed."))).toBe(waitlist === "closed");
+    });
+
+    it("shows the featured show and press release and offers audio after a mix is published", () => {
+        const content = createDefaultPartnership().content;
+        content.options = { waitlist: "off", pressRelease: true, radioShow: true };
+        content.hero.pressHref = "/press";
+        const props = { page: { ...page, content }, preview: true };
+        const { rerender } = render(<PartnershipPageView {...props} />);
+        expect(screen.getByText("Featured radio show")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "See Press Release" })).toHaveAttribute("href", "/press");
+        expect(screen.queryByRole("button", { name: "Listen to the Show" })).not.toBeInTheDocument();
+
+        rerender(<PartnershipPageView {...props} hasPublishedMixes />);
+        expect(screen.getByRole("button", { name: "Listen to the Show" })).toBeInTheDocument();
     });
 });

@@ -77,4 +77,17 @@ describe("updating a partnership with a database version timestamp", () => {
         expect((await response.json()).error).toContain("second organization’s logo");
         expect(db.update).not.toHaveBeenCalled();
     });
+
+    it("preserves optional features on a save from an older editor", async () => {
+        const current = createDefaultPartnership();
+        current.content.options = { waitlist: "closed", pressRelease: false, radioShow: true };
+        db.current.mockResolvedValue({ ...current, updated_at: version, published_at: null });
+        const oldEditorDraft = createDefaultPartnership();
+        delete oldEditorDraft.content.options;
+
+        const response = await PATCH(request(version, oldEditorDraft), context);
+
+        expect(response.status).toBe(200);
+        expect(db.update.mock.calls[0][0].content.options).toEqual(current.content.options);
+    });
 });

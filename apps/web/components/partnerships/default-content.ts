@@ -1,4 +1,5 @@
 import { DEFAULT_PARTNERSHIP_THEME, type CreatePartnershipInput } from "@/lib/partnerships/schema";
+import { getPartnershipOptions } from "@/lib/partnerships/options";
 import { getPartnershipOrganizations } from "@/lib/partnerships/organizations";
 
 export function createDefaultPartnership(): CreatePartnershipInput {
@@ -24,7 +25,7 @@ export function createDefaultPartnership(): CreatePartnershipInput {
                 capacity: "",
                 waitlistCta: "Join the Waitlist",
                 pressCta: "See Press Release",
-                pressHref: "/press",
+                pressHref: "",
                 audioCta: "Listen to the Show",
             },
             gallery: { eyebrow: "Sneak Peek", title: "Behind the Scenes", images: [] },
@@ -70,12 +71,14 @@ export function createDefaultPartnership(): CreatePartnershipInput {
                 eyebrow: "Partner Spotlight",
                 footer: "Powered by Pie Radio",
             },
+            options: { waitlist: "off", pressRelease: false, radioShow: false },
         },
     };
 }
 
 export function getPartnershipPublishIssues(input: CreatePartnershipInput): string[] {
     const c = input.content;
+    const options = getPartnershipOptions(c);
     const issues: string[] = [];
     const [primary, second] = getPartnershipOrganizations(input);
     const images = [c.hero.background, c.hero.stationLogo, primary.logo, c.event.flyer, ...c.gallery.images];
@@ -90,8 +93,19 @@ export function getPartnershipPublishIssues(input: CreatePartnershipInput): stri
         }
     }
     if (c.gallery.images.length === 0) issues.push("Add at least one gallery image before publishing.");
-    if ([c.hero.intro, c.hero.showDetails, c.event.subtitle, c.event.consent, c.closing.body].some((value) => !value.trim())) {
-        issues.push("Complete the partnership, show, event, consent and closing copy before publishing.");
+    if ([c.hero.intro, c.event.subtitle, c.closing.body].some((value) => !value.trim())) {
+        issues.push("Complete the partnership, event and closing copy before publishing.");
+    }
+    if (options.waitlist === "open" && [
+        c.hero.waitlistCta, c.event.fullNameLabel, c.event.emailLabel, c.event.submitLabel, c.event.consent, c.event.successTitle,
+    ].some((value) => !value.trim())) {
+        issues.push("Complete the waitlist button, form labels, consent and confirmation title before publishing.");
+    }
+    if (options.pressRelease && (!c.hero.pressCta.trim() || !c.hero.pressHref.trim())) {
+        issues.push("Add a press release button label and link before publishing.");
+    }
+    if (options.radioShow && !c.hero.showDetails.trim()) {
+        issues.push("Add the radio show details before publishing.");
     }
     if (c.event.facts.some((fact) => !fact.label.trim() || !fact.value.trim())) {
         issues.push("Complete all three event details before publishing.");

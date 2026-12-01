@@ -186,7 +186,6 @@ export function EventWaitlistPopup() {
                 </div>
               ) : (
                 <form action={handleSubmit} className="space-y-4">
-                  <input type="hidden" name="source" value="homepage_popup" />
 
                   <div className="text-left">
                     <Input

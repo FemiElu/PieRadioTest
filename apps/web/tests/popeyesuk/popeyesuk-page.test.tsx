@@ -17,7 +17,7 @@ function publishedPage(): PartnershipPage {
     title: "Pie Radio × Popeyes UK", description: "A published partnership",
     status: "published", created_by: null, created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z", published_at: "2026-01-01T00:00:00Z",
-    content: { ...draft.content, hero: { ...draft.content.hero, title: "Turning Up the Flavor.", accentTitle: "Turning Up the Volume." } },
+    content: { ...draft.content, options: undefined, hero: { ...draft.content.hero, title: "Turning Up the Flavor.", accentTitle: "Turning Up the Volume." } },
   };
 }
 
