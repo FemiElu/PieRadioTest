@@ -63,6 +63,10 @@ export const PartnershipContentSchema = z.object({
         pressCta: z.string().min(1).max(80),
         pressHref: z.string().min(1).pipe(contentHrefSchema),
         audioCta: z.string().min(1).max(80),
+        secondPartner: z.object({
+            name: textSchema(120),
+            logo: assetSchema,
+        }).nullish(),
     }),
     gallery: z.object({
         eyebrow: textSchema(120),

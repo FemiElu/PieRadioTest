@@ -56,6 +56,14 @@ describe("partnership page content", () => {
         expect(CreatePartnershipSchema.safeParse(draft).success).toBe(false);
     });
 
+    it("allows a second organization in a draft but rejects an unsafe second logo URL", () => {
+        const draft = createDefaultPartnership();
+        draft.content.hero.secondPartner = { name: "", logo: { src: "", alt: "" } };
+        expect(CreatePartnershipSchema.parse(draft).content.hero.secondPartner).toEqual(draft.content.hero.secondPartner);
+        draft.content.hero.secondPartner.logo.src = "javascript:alert(1)";
+        expect(CreatePartnershipSchema.safeParse(draft).success).toBe(false);
+    });
+
     it("requires the mapped assets, gallery, event facts, copy and social links to publish", () => {
         const draft = createDefaultPartnership();
         expect(isPartnershipReadyToPublish(draft)).toMatch(/image/);
@@ -65,6 +73,12 @@ describe("partnership page content", () => {
         draft.content.event.flyer = { src: "/flyer.webp", alt: "Event flyer" };
         draft.content.gallery.images = [{ src: "/gallery.webp", alt: "Event" }];
         draft.content.socials.links.forEach((link) => { link.href = "https://example.com"; });
+        expect(isPartnershipReadyToPublish(draft)).toBeNull();
+        draft.content.hero.secondPartner = { name: " ", logo: { src: "", alt: "" } };
+        expect(isPartnershipReadyToPublish(draft)).toContain("second organization’s name");
+        draft.content.hero.secondPartner.name = "Community Trust";
+        expect(isPartnershipReadyToPublish(draft)).toContain("second organization’s logo");
+        draft.content.hero.secondPartner.logo = { src: "/trust.png", alt: "Community Trust logo" };
         expect(isPartnershipReadyToPublish(draft)).toBeNull();
     });
 });

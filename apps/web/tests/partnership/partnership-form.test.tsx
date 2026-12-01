@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PartnershipForm } from "@/components/admin/partnership-form";
 import { createDefaultPartnership } from "@/components/partnerships/default-content";
@@ -9,7 +9,6 @@ const notifications = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 vi.mock("sonner", () => ({ toast: notifications }));
 vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.ComponentProps<"a">) => <a href={href} {...props}>{children}</a> }));
-vi.mock("@/components/partnerships/image-field", () => ({ ImageField: () => null }));
 vi.mock("@/context/audio-context", () => ({ useAudio: () => ({ playClip: vi.fn() }) }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ storage: { from: vi.fn() } }) }));
 vi.mock("@/components/partnerships/markdown-editor", () => ({ MarkdownEditor: () => null }));
@@ -18,6 +17,62 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("saving a partnership page", () => {
+    it("saves an incomplete second organization, reopens it, and sends an explicit removal", async () => {
+        const version = "2026-11-04T10:00:00.000Z";
+        const initialData: PartnershipPage = {
+            ...createDefaultPartnership(), id: "saved-page", created_by: "admin-id",
+            created_at: version, updated_at: version, published_at: null,
+        };
+        let saved = initialData;
+        const fetch = vi.fn(async (_url: string, options?: RequestInit) => {
+            if (options?.method !== "PATCH") return Response.json({ episodes: [] });
+            saved = { ...saved, ...JSON.parse(String(options.body)), updated_at: "2026-11-04T11:00:00.000Z" };
+            return Response.json({ id: saved.id, slug: saved.slug, updated_at: saved.updated_at });
+        });
+        vi.stubGlobal("fetch", fetch);
+        const editor = render(<PartnershipForm initialData={initialData} />);
+        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
+        fireEvent.change(screen.getByLabelText("Second organization name"), { target: { value: "Community Trust" } });
+        expect(screen.queryByRole("button", { name: "Add second organization" })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
+        await screen.findAllByText(/Saved at /);
+        expect(saved.content.hero.secondPartner).toEqual({ name: "Community Trust", logo: { src: "", alt: "" } });
+
+        editor.unmount();
+        render(<PartnershipForm initialData={saved} />);
+        expect(screen.getByLabelText("Second organization name")).toHaveValue("Community Trust");
+        fireEvent.click(screen.getByRole("button", { name: "Remove second organization" }));
+        fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
+        await waitFor(() => expect(saved.content.hero.secondPartner).toBeNull());
+        await screen.findAllByText(/Saved at /);
+    });
+
+    it("ignores a late logo upload after removing and adding a second organization", async () => {
+        const version = "2026-11-04T10:00:00.000Z";
+        const initialData: PartnershipPage = {
+            ...createDefaultPartnership(), id: "saved-page", created_by: "admin-id",
+            created_at: version, updated_at: version, published_at: null,
+        };
+        let finishUpload!: (response: Response) => void;
+        const fetch = vi.fn((url: string) => url.endsWith("/upload")
+            ? new Promise<Response>(resolve => { finishUpload = resolve; })
+            : Promise.resolve(Response.json({ episodes: [] })));
+        vi.stubGlobal("fetch", fetch);
+        render(<PartnershipForm initialData={initialData} />);
+        await screen.findByText("No mixes uploaded yet.");
+        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
+        fireEvent.change(screen.getByLabelText("Choose Second organization logo image"), {
+            target: { files: [new File(["logo"], "logo.png", { type: "image/png" })] },
+        });
+        expect(fetch).toHaveBeenCalledWith("/api/admin/partnerships/saved-page/upload", expect.objectContaining({ method: "POST" }));
+        fireEvent.click(screen.getByRole("button", { name: "Remove second organization" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
+        fireEvent.change(screen.getByLabelText("Second organization name"), { target: { value: "Another organization" } });
+        await act(async () => finishUpload(Response.json({ src: "/assets/old-logo.png" })));
+        expect(screen.getByLabelText("Second organization logo image URL")).toHaveValue("");
+        expect(screen.getByLabelText("Second organization name")).toHaveValue("Another organization");
+    });
+
     it("requires a campaign URL instead of silently reusing a shared default", async () => {
         const fetch = vi.fn();
         vi.stubGlobal("fetch", fetch);

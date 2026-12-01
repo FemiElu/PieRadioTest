@@ -46,11 +46,6 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
                 { status: 422 },
             );
         }
-        if (parsed.data.status === "published") {
-            const readinessError = isPartnershipReadyToPublish(parsed.data);
-            if (readinessError) return NextResponse.json({ error: readinessError }, { status: 422 });
-        }
-
         const { id } = await params;
         const current = await getPartnershipById(supabase, id);
         if (!current) {
@@ -65,6 +60,16 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
         }
 
         const { updated_at: _version, status, ...input } = parsed.data;
+        const { hero } = input.content;
+        // Older editors omit this field. An explicit null removes the second organization.
+        if (hero.secondPartner === undefined && current.content.hero.secondPartner !== undefined) {
+            hero.secondPartner = current.content.hero.secondPartner;
+        }
+        if (status === "published") {
+            const readinessError = isPartnershipReadyToPublish({ ...input, status });
+            if (readinessError) return NextResponse.json({ error: readinessError }, { status: 422 });
+        }
+
         const publishedAt = status === "published"
             ? current.published_at ?? new Date().toISOString()
             : current.published_at;
