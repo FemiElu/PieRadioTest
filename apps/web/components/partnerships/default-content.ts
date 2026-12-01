@@ -1,4 +1,5 @@
 import { DEFAULT_PARTNERSHIP_THEME, type CreatePartnershipInput } from "@/lib/partnerships/schema";
+import { getPartnershipOrganizations } from "@/lib/partnerships/organizations";
 
 export function createDefaultPartnership(): CreatePartnershipInput {
     return {
@@ -76,9 +77,17 @@ export function createDefaultPartnership(): CreatePartnershipInput {
 export function getPartnershipPublishIssues(input: CreatePartnershipInput): string[] {
     const c = input.content;
     const issues: string[] = [];
-    const images = [c.hero.background, c.hero.stationLogo, c.hero.partnerLogo, c.event.flyer, ...c.gallery.images];
+    const [primary, second] = getPartnershipOrganizations(input);
+    const images = [c.hero.background, c.hero.stationLogo, primary.logo, c.event.flyer, ...c.gallery.images];
     if (images.some((image) => !image.src.trim() || !image.alt.trim())) {
         issues.push("Upload every required image and add descriptive alt text before publishing.");
+    }
+    if (!primary.name.trim()) issues.push("Enter the partner name before publishing.");
+    if (second) {
+        if (!second.name.trim()) issues.push("Enter the second organization’s name before publishing.");
+        if (!second.logo.src.trim() || !second.logo.alt.trim()) {
+            issues.push("Add the second organization’s logo and descriptive alt text before publishing.");
+        }
     }
     if (c.gallery.images.length === 0) issues.push("Add at least one gallery image before publishing.");
     if ([c.hero.intro, c.hero.showDetails, c.event.subtitle, c.event.consent, c.closing.body].some((value) => !value.trim())) {

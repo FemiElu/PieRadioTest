@@ -11,9 +11,10 @@ type ImageFieldProps = {
     src: string;
     alt: string;
     onChange: (next: { src: string; alt: string }) => void;
+    onUpload?: (src: string) => void;
 };
 
-export function ImageField({ pageId, label, src, alt, onChange }: ImageFieldProps) {
+export function ImageField({ pageId, label, src, alt, onChange, onUpload }: ImageFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState("");
@@ -28,7 +29,8 @@ export function ImageField({ pageId, label, src, alt, onChange }: ImageFieldProp
             const response = await fetch(`/api/admin/partnerships/${pageId}/upload`, { method: "POST", body: data });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || "Image upload failed");
-            onChange({ src: result.src, alt });
+            if (onUpload) onUpload(result.src);
+            else onChange({ src: result.src, alt });
         } catch (uploadError) {
             setError(uploadError instanceof Error ? uploadError.message : "Image upload failed");
         } finally {

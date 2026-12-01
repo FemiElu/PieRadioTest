@@ -57,6 +57,21 @@ describe("partnership draft actions", () => {
         expect((await response.json()).results[0].status).toBe("conflict");
     });
 
+    it("publishes a complete second organization and blocks one missing logo alt text", async () => {
+        const complete = readyPage();
+        complete.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: "Community Trust logo" } };
+        const incomplete = readyPage(otherId);
+        incomplete.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: " " } };
+        mocks.record.mockImplementation(async (_client, pageId) => pageId === id ? complete : incomplete);
+
+        const response = await POST(request({ action: "publish", items: [item, { id: otherId, updated_at: version }] }));
+        expect(response.status).toBe(200);
+        const { results } = await response.json();
+        expect(results[0]).toMatchObject({ id, status: "published" });
+        expect(results[1]).toMatchObject({ id: otherId, status: "blocked", issues: [expect.stringContaining("second organization’s logo")] });
+        expect(mocks.update).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps malformed saved content visible as a blocked publish result", async () => {
         mocks.record.mockResolvedValue({ ...readyPage(), content: {} });
         const response = await POST(request({ action: "publish", items: [item] }));
