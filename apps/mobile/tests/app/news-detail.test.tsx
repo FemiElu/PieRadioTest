@@ -1,4 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { Share } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import NewsDetailScreen from "@/app/news/[slug]";
 import { fetchPublishedArticleBySlug } from "@/lib/news/queries";
 
@@ -13,7 +19,10 @@ jest.mock("@/lib/news/queries", () => ({
   fetchPublishedArticleBySlug: jest.fn(),
 }));
 jest.mock("@/lib/news/preferences", () => ({
-  loadNewsPreferences: jest.fn(async () => ({ selectedCategory: "all", bookmarkedSlugs: [] })),
+  loadNewsPreferences: jest.fn(async () => ({
+    selectedCategory: "all",
+    bookmarkedSlugs: [],
+  })),
   saveNewsPreferences: jest.fn(async () => undefined),
   toggleBookmarkedSlug: jest.fn((preferences, slug) => ({
     ...preferences,
@@ -21,8 +30,9 @@ jest.mock("@/lib/news/preferences", () => ({
   })),
 }));
 
-const mockedFetchBySlug =
-  fetchPublishedArticleBySlug as jest.MockedFunction<typeof fetchPublishedArticleBySlug>;
+const mockedFetchBySlug = fetchPublishedArticleBySlug as jest.MockedFunction<
+  typeof fetchPublishedArticleBySlug
+>;
 
 describe("News detail", () => {
   beforeEach(() => {
@@ -45,9 +55,20 @@ describe("News detail", () => {
       audio_preview_url: null,
     });
 
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: Share.sharedAction });
     render(<NewsDetailScreen />);
 
-    await waitFor(() => expect(screen.getByText("Daily Headline")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Daily Headline")).toBeTruthy(),
+    );
+    fireEvent.press(screen.getByText("Share"));
+    expect(share).toHaveBeenCalledWith({
+      message:
+        "Daily Headline\n\nhttps://www.pieradio.co.uk/news/daily-headline",
+    });
+    share.mockRestore();
     expect(screen.getByText("Long-form article content.")).toBeTruthy();
   });
 
@@ -56,8 +77,9 @@ describe("News detail", () => {
 
     render(<NewsDetailScreen />);
 
-    await waitFor(() => expect(screen.getByText("Unable to open article")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Unable to open article")).toBeTruthy(),
+    );
     expect(screen.getByText("Article not found.")).toBeTruthy();
   });
 });
-

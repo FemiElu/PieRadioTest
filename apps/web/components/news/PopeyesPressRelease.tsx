@@ -8,9 +8,10 @@ import { useRouter } from "next/navigation";
 
 interface PopeyesPressReleaseProps {
   showBackToNews?: boolean;
+  actions?: React.ReactNode;
 }
 
-export function PopeyesPressRelease({ showBackToNews = false }: PopeyesPressReleaseProps) {
+export function PopeyesPressRelease({ showBackToNews = false, actions }: PopeyesPressReleaseProps) {
   const router = useRouter();
 
   return (
@@ -39,6 +40,7 @@ export function PopeyesPressRelease({ showBackToNews = false }: PopeyesPressRele
       </div>
 
       <article className="container max-w-screen-md mx-auto px-4 pt-12">
+        {actions && <div className="flex gap-2 mb-6">{actions}</div>}
         {/* Brand Logo */}
         <div className="mb-10 animate-fade-in">
           <Image

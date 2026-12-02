@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { MessageSquare, Share2, Heart, Play } from "lucide-react";
+import { MessageSquare, ArrowRight, Heart, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { NewsArticleCard } from "@/lib/news/types";
 import { useAudio } from "@/context/audio-context";
@@ -163,7 +163,7 @@ export function ArchiveCard({ article, className }: CardProps) {
           </span>
         </div>
       </div>
-      <Share2 className="w-4 h-4 text-zinc-300 group-hover:text-primary transition-colors" />
+      <ArrowRight className="w-4 h-4 text-zinc-300 group-hover:text-primary transition-colors" />
     </Link>
   );
 }

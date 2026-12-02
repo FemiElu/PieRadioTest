@@ -1,9 +1,9 @@
+import { shareNewsArticle } from "@/lib/news/share";
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
-  Share,
   Text,
   TextInput,
   View,
@@ -42,9 +42,7 @@ export default function NewsScreen() {
   };
 
   const handleShare = async (article: NewsArticleCard) => {
-    await Share.share({
-      message: `${article.title}\n\nRead more on Pie Radio`,
-    });
+    await shareNewsArticle(article);
   };
 
   const renderHeader = () => (
