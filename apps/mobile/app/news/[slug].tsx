@@ -1,5 +1,6 @@
+import { shareNewsArticle } from "@/lib/news/share";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { fetchPublishedArticleBySlug } from "@/lib/news/queries";
@@ -108,7 +109,7 @@ export default function NewsDetailScreen() {
           <View className="mt-4 flex-row gap-4">
             <Pressable
               onPress={async () => {
-                await Share.share({ message: `${article.title}\n\nRead more on Pie Radio` });
+                await shareNewsArticle(article);
               }}
             >
               <Text className="text-sm font-semibold text-primary">Share</Text>

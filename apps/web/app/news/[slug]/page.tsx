@@ -6,6 +6,7 @@
  * Returns a 404-style "not found" state if the slug doesn't match a published article.
  */
 
+import { getNewsArticleUrl } from "@/lib/news/links";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
@@ -33,9 +34,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   return {
+    alternates: { canonical: getNewsArticleUrl(article.slug) },
     title: `${article.title} | Pie Radio`,
     description: article.summary ?? undefined,
     openGraph: {
+      url: getNewsArticleUrl(article.slug),
       title: article.title,
       description: article.summary ?? undefined,
       images: article.cover_image_url

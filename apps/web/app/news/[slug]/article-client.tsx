@@ -1,5 +1,7 @@
 "use client";
 
+import { SaveArticleButton } from "@/components/news/save-button";
+import { useArticleShare } from "@/components/news/share-action";
 import { Fragment, useState } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -98,6 +100,7 @@ function parseYouTubeShortcodes(
 }
 
 export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
+  const { share, dialog } = useArticleShare(article);
   const router = useRouter();
   const searchParams = useSearchParams();
   const from = searchParams?.get("from");
@@ -108,7 +111,7 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
   // Special Case: Popeyes Manchester Piccadilly Press Release
   // We render the custom premium layout for this specific news piece.
   if (article.slug === "popeyes-manchester-piccadilly-opening") {
-    return <PopeyesPressRelease showBackToNews />;
+    return <>{dialog}<PopeyesPressRelease showBackToNews actions={<><SaveArticleButton id={article.id} /><Button onClick={share}>Share</Button></>} /></>;
   }
 
   const handleLike = () => {
@@ -123,10 +126,11 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
 
   return (
     <div className="min-h-screen bg-white pb-24">
+      {dialog}
       {/* Mobile Top Nav (Sticky) */}
       <div className="md:hidden sticky top-16 z-40 bg-white/80 backdrop-blur-md border-b border-zinc-100 px-4 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <button onClick={() => router.back()} className="p-2 -ml-2">
+          <button onClick={() => router.push(from === "home" ? "/" : "/news")} className="p-2 -ml-2">
             <ArrowLeft className="w-5 h-5" />
           </button>
           {from === "home" && (
@@ -142,7 +146,7 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
           {article.category}
         </span>
         <div className="flex items-center gap-1">
-          <button className="p-2">
+          <button className="p-2" aria-label="Share article" onClick={share}>
             <Share2 className="w-5 h-5" />
           </button>
           <button className="p-2">
@@ -156,7 +160,7 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
         {from === "home" ? (
           <div className="hidden md:flex items-center gap-4 mb-8">
             <button
-              onClick={() => router.back()}
+              onClick={() => router.push(from === "home" ? "/" : "/news")}
               className="flex items-center gap-2 text-zinc-500 hover:text-primary transition-colors group"
             >
               <div className="p-2 rounded-full border border-zinc-100 group-hover:border-primary/20 group-hover:bg-primary/5 transition-all">
@@ -174,7 +178,7 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
           </div>
         ) : (
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push(from === "home" ? "/" : "/news")}
             className="hidden md:flex items-center gap-2 text-zinc-500 hover:text-primary transition-colors mb-8 group"
           >
             <div className="p-2 rounded-full border border-zinc-100 group-hover:border-primary/20 group-hover:bg-primary/5 transition-all">
@@ -219,15 +223,8 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-full gap-2 hidden md:flex"
-              >
-                <Bookmark className="w-4 h-4" />
-                Save
-              </Button>
-              <Button size="sm" className="rounded-full gap-2">
+              <SaveArticleButton id={article.id} />
+              <Button size="sm" className="rounded-full gap-2" onClick={share}>
                 <Share2 className="w-4 h-4" />
                 Share
               </Button>
@@ -402,7 +399,7 @@ export function ArticleDetailClient({ article }: ArticleDetailClientProps) {
               </span>
             </button>
           </div>
-          <button className="text-zinc-500 hover:text-primary transition-colors">
+          <button aria-label="Share article" onClick={share} className="text-zinc-500 hover:text-primary transition-colors">
             <Share2 className="w-6 h-6" />
           </button>
         </div>

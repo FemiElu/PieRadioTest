@@ -95,6 +95,21 @@ export async function PATCH(
             }
         }
 
+        // Published URLs are distributed through shares and should remain stable.
+        if (input.slug) {
+            const { data: current, error: lookupError } = await supabase
+                .from('news_articles').select('slug, published_at').eq('id', id).single();
+            if (lookupError) {
+                return NextResponse.json({ error: 'Unable to verify the article URL.' }, { status: 500 });
+            }
+            if (current.published_at && current.slug !== input.slug) {
+                return NextResponse.json(
+                    { error: 'The URL of a previously published article must stay the same so shared links continue to work.' },
+                    { status: 409 },
+                );
+            }
+        }
+
         // Validate slug uniqueness if slug is being changed
         if (input.slug) {
             const { count } = await supabase

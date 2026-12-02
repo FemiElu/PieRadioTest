@@ -255,3 +255,19 @@ export async function getArticleByIdAdmin(
     }
     return data as unknown as NewsArticle;
 }
+
+/** Resolve saved articles independently of feed pagination. */
+export async function getPublishedArticlesByIds(
+    supabase: SupabaseClient<Database>,
+    ids: string[],
+): Promise<Array<{ id: string; title: string; slug: string }>> {
+    const articles: Array<{ id: string; title: string; slug: string }> = [];
+    for (let offset = 0; offset < ids.length; offset += 50) {
+        const { data, error } = await supabase.from('news_articles')
+            .select('id,title,slug').in('id', ids.slice(offset, offset + 50))
+            .eq('status', 'published');
+        if (error) throw error;
+        articles.push(...(data ?? []));
+    }
+    return articles;
+}

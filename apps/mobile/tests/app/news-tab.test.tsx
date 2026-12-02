@@ -1,3 +1,4 @@
+import { Share } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import NewsScreen from "@/app/(tabs)/news";
 import { router } from "expo-router";
@@ -11,26 +12,29 @@ jest.mock("@/hooks/useNews", () => ({
   useNews: jest.fn(),
 }));
 
-jest.mock("@/components/news/NewsFeaturedCard", () => ({
-  NewsFeaturedCard: ({ article, onPress }: { article: { title: string; slug: string }; onPress: (slug: string) => void }) => {
-    const React = require("react");
-    const { Pressable, Text } = require("react-native");
-    return (
-      <Pressable onPress={() => onPress(article.slug)}>
-        <Text>{article.title}</Text>
-      </Pressable>
-    );
-  },
-}));
+jest.mock("@/components/news/NewsHero", () => ({ NewsHero: () => null }));
 
 jest.mock("@/components/news/NewsListItem", () => ({
-  NewsListItem: ({ article, onPress }: { article: { title: string; slug: string }; onPress: (slug: string) => void }) => {
+  NewsListItem: ({
+    article,
+    onPress,
+    onShare,
+  }: {
+    article: { title: string; slug: string };
+    onPress: (slug: string) => void;
+    onShare: (article: { title: string; slug: string }) => void;
+  }) => {
     const React = require("react");
-    const { Pressable, Text } = require("react-native");
+    const { Pressable, Text, View } = require("react-native");
     return (
-      <Pressable onPress={() => onPress(article.slug)}>
-        <Text>{article.title}</Text>
-      </Pressable>
+      <View>
+        <Pressable onPress={() => onPress(article.slug)}>
+          <Text>{article.title}</Text>
+        </Pressable>
+        <Pressable onPress={() => onShare(article)}>
+          <Text>Share story</Text>
+        </Pressable>
+      </View>
     );
   },
 }));
@@ -93,9 +97,16 @@ describe("News tab", () => {
       loadMore: jest.fn(),
     });
 
+    const share = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: Share.sharedAction });
     render(<NewsScreen />);
+    fireEvent.press(screen.getByText("Share story"));
+    expect(share).toHaveBeenCalledWith({
+      message: "Mobile News\n\nhttps://www.pieradio.co.uk/news/mobile-news",
+    });
+    share.mockRestore();
     fireEvent.press(screen.getByText("Mobile News"));
     expect(router.push).toHaveBeenCalledWith("/news/mobile-news");
   });
 });
-
