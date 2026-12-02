@@ -14,7 +14,13 @@ export function useArticleShare(article: { title: string; slug: string }) {
         await navigator.share({ title: article.title, url });
         return;
       } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") return;
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "name" in error &&
+          error.name === "AbortError"
+        )
+          return;
       }
     }
     setOpen(true);

@@ -12,23 +12,7 @@ jest.mock("@/hooks/useNews", () => ({
   useNews: jest.fn(),
 }));
 
-jest.mock("@/components/news/NewsFeaturedCard", () => ({
-  NewsFeaturedCard: ({
-    article,
-    onPress,
-  }: {
-    article: { title: string; slug: string };
-    onPress: (slug: string) => void;
-  }) => {
-    const React = require("react");
-    const { Pressable, Text } = require("react-native");
-    return (
-      <Pressable onPress={() => onPress(article.slug)}>
-        <Text>{article.title}</Text>
-      </Pressable>
-    );
-  },
-}));
+jest.mock("@/components/news/NewsHero", () => ({ NewsHero: () => null }));
 
 jest.mock("@/components/news/NewsListItem", () => ({
   NewsListItem: ({

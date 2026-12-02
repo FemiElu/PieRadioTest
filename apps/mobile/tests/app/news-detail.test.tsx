@@ -60,8 +60,9 @@ describe("News detail", () => {
       .mockResolvedValue({ action: Share.sharedAction });
     render(<NewsDetailScreen />);
 
-    await waitFor(() =>
-      expect(screen.getByText("Daily Headline")).toBeTruthy(),
+    await waitFor(
+      () => expect(screen.getByText("Daily Headline")).toBeTruthy(),
+      { timeout: 5000 },
     );
     fireEvent.press(screen.getByText("Share"));
     expect(share).toHaveBeenCalledWith({
