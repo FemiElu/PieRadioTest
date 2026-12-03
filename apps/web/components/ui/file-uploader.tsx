@@ -13,6 +13,8 @@ interface FileUploaderProps {
     maxSizeMB?: number;
     onUploadComplete: (path: string) => void;
     onUploadError?: (error: string) => void;
+    onUploadingChange?: (uploading: boolean) => void;
+    disabled?: boolean;
     className?: string;
 }
 
@@ -23,6 +25,8 @@ export function FileUploader({
     maxSizeMB = 50,
     onUploadComplete,
     onUploadError,
+    onUploadingChange,
+    disabled = false,
     className,
 }: FileUploaderProps) {
     const [file, setFile] = useState<File | null>(null);
@@ -55,9 +59,10 @@ export function FileUploader({
     };
 
     const uploadFile = async () => {
-        if (!file) return;
+        if (!file || uploading || disabled) return;
 
         setUploading(true);
+        onUploadingChange?.(true);
         setStatus("uploading");
 
         try {
@@ -86,6 +91,7 @@ export function FileUploader({
             if (onUploadError) onUploadError(error.message);
         } finally {
             setUploading(false);
+            onUploadingChange?.(false);
         }
     };
 
@@ -106,7 +112,7 @@ export function FileUploader({
                         className="hidden"
                         accept={acceptedFileTypes.join(",")}
                         onChange={handleFileSelect}
-                        disabled={uploading}
+                        disabled={uploading || disabled}
                     />
                     <label
                         htmlFor={`file-upload-${bucket}`}
@@ -135,7 +141,7 @@ export function FileUploader({
                         </div>
 
                         {status !== 'success' && !uploading && (
-                            <button onClick={removeFile} className="text-muted-foreground hover:text-foreground">
+                            <button type="button" onClick={removeFile} disabled={disabled} className="text-muted-foreground hover:text-foreground">
                                 <X className="w-5 h-5" />
                             </button>
                         )}
@@ -153,7 +159,7 @@ export function FileUploader({
                     )}
 
                     {status === 'idle' && (
-                        <Button onClick={uploadFile} className="w-full" size="sm">
+                        <Button type="button" onClick={uploadFile} disabled={disabled} className="w-full" size="sm">
                             Start Upload
                         </Button>
                     )}

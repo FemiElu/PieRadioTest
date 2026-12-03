@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { Button } from "@/components/ui/button";
 import { Radio, Mic, Calendar, Upload, Music, AlertCircle, FlaskConical, Plus, Database } from "lucide-react";
@@ -11,16 +12,28 @@ import { useCurrentShow } from "@/hooks/use-current-show";
 import { toast } from "sonner";
 import { createTestShow, seedTestRequests } from "@/app/actions/demo";
 import { UploadShowModal } from "@/components/presenters/upload-show-modal";
+import { UploadedShows } from "@/components/presenters/uploaded-shows";
+import type { PresenterEpisode } from "@/lib/presenters/episodes";
 
 interface DashboardClientProps {
     initialMessages: PresenterMessage[];
+    episodes: PresenterEpisode[];
+    episodesError?: string;
+    episodesPage: number;
+    hasMoreEpisodes: boolean;
 }
 
-export function DashboardClient({ initialMessages }: DashboardClientProps) {
+export function DashboardClient({ initialMessages, episodes, episodesError, episodesPage, hasMoreEpisodes }: DashboardClientProps) {
     const { user, profile } = useAuth();
+    const router = useRouter();
     const [isLive, setIsLive] = useState(false);
     const [uploadModalOpen, setUploadModalOpen] = useState(false);
+    const [refreshingEpisodes, startRefresh] = useTransition();
     const { currentShow, loading: showLoading } = useCurrentShow();
+
+    function refreshEpisodes() {
+        startRefresh(() => router.refresh());
+    }
 
     // Determine if the current show belongs to this presenter
     // useCurrentShow maps the presenter's full_name to shows.host_id
@@ -87,6 +100,11 @@ export function DashboardClient({ initialMessages }: DashboardClientProps) {
                             </Button>
                         </div>
                     </div>
+
+                    <UploadedShows episodes={episodes} error={episodesError} refreshing={refreshingEpisodes}
+                        page={episodesPage} hasNext={hasMoreEpisodes}
+                        presenterName={profile?.full_name || profile?.username || "Pie Radio"}
+                        onRefresh={refreshEpisodes} onUpload={() => setUploadModalOpen(true)} />
 
                     {/* Now Playing Editor */}
                     <div className="rounded-xl border border-border/50 bg-card p-6 shadow-sm">
@@ -230,6 +248,7 @@ export function DashboardClient({ initialMessages }: DashboardClientProps) {
             <UploadShowModal
                 open={uploadModalOpen}
                 onOpenChange={setUploadModalOpen}
+                onSuccess={refreshEpisodes}
             />
         </div>
     );

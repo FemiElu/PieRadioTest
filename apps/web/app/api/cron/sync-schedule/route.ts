@@ -6,6 +6,7 @@ import { addWeeks, format, startOfDay, addDays, getISOWeek } from 'date-fns';
 import { fromZonedTime } from 'date-fns-tz';
 import { createHash } from 'crypto';
 import { runPartnershipCleanup } from '@/lib/partnerships/cleanup';
+import { runPresenterEpisodeCleanup } from '@/lib/presenters/episode-cleanup';
 
 export const dynamic = 'force-dynamic'; // Ensure this route is never cached
 
@@ -18,7 +19,7 @@ const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT
 const MIN_UPCOMING_ENTRIES_THRESHOLD = 20;
 
 export async function GET(request: Request) {
-    let cleanupTask: Promise<unknown> | undefined;
+    let cleanupTasks: Promise<unknown>[] = [];
     try {
         console.log('[Cron Sync] Starting Google Sheets Schedule Sync...');
 
@@ -51,9 +52,16 @@ export async function GET(request: Request) {
 
         // Start independently: a failed CSV fetch or a skipped schedule sync
         // must not prevent retrying already-deleted drafts' storage cleanup.
-        cleanupTask = isCronAuthenticated ? runPartnershipCleanup(supabase, { limit: 3 })
-            .then(result => console.log('[Partnership Cleanup]', { completed: result.completed, pending: result.pending }))
-            .catch(error => console.error('[Partnership Cleanup] Retry failed:', error instanceof Error ? error.message : 'Unknown cleanup error')) : undefined;
+        if (isCronAuthenticated) {
+            cleanupTasks = [
+                runPartnershipCleanup(supabase, { limit: 3 })
+                    .then(result => console.log('[Partnership Cleanup]', { completed: result.completed, pending: result.pending }))
+                    .catch(error => console.error('[Partnership Cleanup] Retry failed:', error)),
+                runPresenterEpisodeCleanup(supabase)
+                    .then(outcomes => { if (outcomes.length) console.log('[Presenter Episode Cleanup]', outcomes); })
+                    .catch(error => console.error('[Presenter Episode Cleanup] Retry failed:', error)),
+            ];
+        }
 
         // 2. Fetch CSV
         const response = await axios.get(GOOGLE_SHEET_CSV_URL);
@@ -274,7 +282,7 @@ export async function GET(request: Request) {
             { status: 500 }
         );
     } finally {
-        await cleanupTask;
+        await Promise.all(cleanupTasks);
     }
 }
 

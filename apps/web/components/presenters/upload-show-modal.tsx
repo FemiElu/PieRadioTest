@@ -1,227 +1,199 @@
 "use client";
 
-import { useState } from "react";
-import { 
-    Dialog, 
-    DialogContent, 
-    DialogHeader, 
-    DialogTitle, 
-    DialogDescription,
-    DialogFooter
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { FileUploader } from "@/components/ui/file-uploader";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/context/auth-context";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { Calendar, FileText, Image as ImageIcon, Loader2, Music, Type } from "lucide-react";
 import { toast } from "sonner";
-import { Loader2, Music, Calendar, Type, FileText, Image as ImageIcon } from "lucide-react";
+import { createPresenterEpisode, updatePresenterEpisode } from "@/actions/presenter-episodes";
+import { Button } from "@/components/ui/button";
+import {
+    Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { FileUploader } from "@/components/ui/file-uploader";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { episodeDescriptionLimit, episodeTitleLimit, type PresenterEpisode } from "@/lib/presenters/episodes";
+import { createClient } from "@/lib/supabase/client";
 
 interface UploadShowModalProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSuccess?: () => void;
     category?: string;
+    episode?: PresenterEpisode;
 }
 
-export function UploadShowModal({ open, onOpenChange, onSuccess, category }: UploadShowModalProps) {
-    const { user } = useAuth();
-    const supabase = createClient();
-    
-    const [loading, setLoading] = useState(false);
-    const [formData, setFormData] = useState({
-        title: "",
-        description: "",
-        airedAt: new Date().toISOString().split('T')[0],
+export function UploadShowModal({ open, ...props }: UploadShowModalProps) {
+    return open ? <ShowDialog key={props.episode?.id ?? "new"} {...props} /> : null;
+}
+
+function ShowDialog({ onOpenChange, onSuccess, category, episode }: Omit<UploadShowModalProps, "open">) {
+    const fieldId = useId();
+    const isEditing = Boolean(episode);
+    const originalDate = episode?.aired_at?.slice(0, 10) ?? "";
+    const [form, setForm] = useState({
+        title: episode?.title ?? "",
+        description: episode?.description ?? "",
+        airedAt: isEditing ? originalDate : new Date().toISOString().slice(0, 10),
     });
-    
     const [audioPath, setAudioPath] = useState<string | null>(null);
     const [imagePath, setImagePath] = useState<string | null>(null);
-    const [duration, setDuration] = useState<number | null>(null);
+    const [uploadingAudio, setUploadingAudio] = useState(false);
+    const [uploadingImage, setUploadingImage] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const submitting = useRef(false);
+    const uploadId = useRef<string | null>(null);
+    const pending = saving || uploadingAudio || uploadingImage;
+    const unchanged = episode && form.title === episode.title
+        && form.description === (episode.description ?? "") && form.airedAt === originalDate;
 
-    const handleAudioUploadComplete = (path: string) => {
-        setAudioPath(path);
-        
-        // Try to get duration if possible
-        // Note: data.path is just the relative path. We might need the full URL to get duration
-        // but Supabase storage paths are predictable.
-        // For now, we'll try to get it from the file itself if we had access, 
-        // but FileUploader already uploaded it.
-        // We could also get it in FileUploader before upload.
-    };
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pending || submitting.current || unchanged || (!episode && !audioPath)) return;
+        submitting.current = true;
+        setSaving(true);
+        setError("");
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        
-        if (!audioPath) {
-            toast.error("Please upload the show audio file.");
-            return;
-        }
-
-        if (!formData.title) {
-            toast.error("Please provide a title for the show.");
-            return;
-        }
-
-        setLoading(true);
-        
         try {
-            const { error } = await supabase
-                .from("episodes")
-                .insert({
-                    presenter_id: category ? null : user?.id,
-                    title: formData.title,
-                    description: formData.description,
-                    aired_at: new Date(formData.airedAt).toISOString(),
-                    file_key: audioPath,
-                    cover_image_url: imagePath,
-                    duration_seconds: duration,
-                    published_at: new Date().toISOString(),
-                    category: category || null,
+            if (episode) {
+                const result = await updatePresenterEpisode({
+                    id: episode.id, updatedAt: episode.updated_at,
+                    title: form.title === episode.title ? undefined : form.title,
+                    description: form.description === (episode.description ?? "") ? undefined : form.description,
+                    airedAt: form.airedAt === originalDate ? undefined : form.airedAt,
                 });
+                if (!result.success) {
+                    setError(result.error);
+                    return;
+                }
+            } else if (category) {
+                const supabase = createClient();
+                const coverUrl = imagePath ? supabase.storage.from("images").getPublicUrl(imagePath).data.publicUrl : null;
+                const { error: uploadError } = await supabase.from("episodes").insert({
+                    presenter_id: null, title: form.title, description: form.description,
+                    aired_at: new Date(form.airedAt).toISOString(),
+                    file_key: audioPath, cover_image_url: coverUrl,
+                    published_at: new Date().toISOString(), category,
+                });
+                if (uploadError) throw uploadError;
+            } else {
+                uploadId.current ??= crypto.randomUUID();
+                const result = await createPresenterEpisode({ ...form, id: uploadId.current, audioPath, imagePath });
+                if (!result.success) {
+                    setError(result.error);
+                    return;
+                }
+            }
 
-            if (error) throw error;
-
-            toast.success("Show uploaded successfully!");
+            toast.success(isEditing ? "Show updated." : "Show uploaded successfully!");
             onOpenChange(false);
-            resetForm();
-            if (onSuccess) onSuccess();
-        } catch (error: any) {
-            console.error("Upload error:", error);
-            toast.error(error.message || "Failed to save show details.");
+            onSuccess?.();
+        } catch (cause) {
+            console.error("Could not save show", cause);
+            setError("Could not save this show. Please try again.");
         } finally {
-            setLoading(false);
+            submitting.current = false;
+            setSaving(false);
         }
-    };
-
-    const resetForm = () => {
-        setFormData({
-            title: "",
-            description: "",
-            airedAt: new Date().toISOString().split('T')[0],
-        });
-        setAudioPath(null);
-        setImagePath(null);
-        setDuration(null);
-    };
+    }
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
+        <Dialog open onOpenChange={nextOpen => { if (!pending) onOpenChange(nextOpen); }}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[550px]">
                 <DialogHeader>
-                    <DialogTitle className="text-2xl font-bold flex items-center gap-2">
-                        <Music className="w-6 h-6 text-primary" />
-                        Upload Recent Show
+                    <DialogTitle className="flex items-center gap-2 text-2xl font-bold">
+                        <Music className="h-6 w-6 text-primary" />
+                        {isEditing ? "Edit Uploaded Show" : "Upload Recent Show"}
                     </DialogTitle>
                     <DialogDescription>
-                        Share your recently aired show with your listeners. 
-                        Max audio file size is 150MB.
+                        {isEditing
+                            ? "Update the title, air date, and description shown to listeners."
+                            : "Share your recently aired show with your listeners. Max audio file size is 150 MB."}
                     </DialogDescription>
                 </DialogHeader>
 
                 <form onSubmit={handleSubmit} className="space-y-6 py-4">
-                    <div className="space-y-4">
-                        {/* Title */}
+                    <fieldset disabled={saving} className="space-y-4">
                         <div className="space-y-2">
-                            <Label htmlFor="title" className="flex items-center gap-2">
-                                <Type className="w-4 h-4" />
-                                Show Title
+                            <Label htmlFor={fieldId + "-title"} className="flex items-center gap-2">
+                                <Type className="h-4 w-4" /> Show Title
                             </Label>
-                            <Input 
-                                id="title" 
-                                placeholder="e.g. Monday Morning Mix - Week 18" 
-                                value={formData.title}
-                                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                            <Input
+                                id={fieldId + "-title"}
+                                value={form.title}
+                                onChange={event => setForm({ ...form, title: event.target.value })}
+                                placeholder="e.g. Monday Morning Mix - Week 18"
+                                maxLength={category ? undefined : episodeTitleLimit}
                                 required
                             />
                         </div>
-
-                        {/* Date Aired */}
                         <div className="space-y-2">
-                            <Label htmlFor="airedAt" className="flex items-center gap-2">
-                                <Calendar className="w-4 h-4" />
-                                Date Aired
+                            <Label htmlFor={fieldId + "-aired"} className="flex items-center gap-2">
+                                <Calendar className="h-4 w-4" /> Date Aired
                             </Label>
-                            <Input 
-                                id="airedAt" 
+                            <Input
+                                id={fieldId + "-aired"}
                                 type="date"
-                                value={formData.airedAt}
-                                onChange={(e) => setFormData({ ...formData, airedAt: e.target.value })}
-                                required
+                                value={form.airedAt}
+                                onChange={event => setForm({ ...form, airedAt: event.target.value })}
+                                required={!isEditing}
                             />
                         </div>
-
-                        {/* Description */}
                         <div className="space-y-2">
-                            <Label htmlFor="description" className="flex items-center gap-2">
-                                <FileText className="w-4 h-4" />
-                                Description (Optional)
+                            <Label htmlFor={fieldId + "-description"} className="flex items-center gap-2">
+                                <FileText className="h-4 w-4" /> Description (Optional)
                             </Label>
-                            <Textarea 
-                                id="description" 
-                                placeholder="What happened in this show? Tracklist, guests, etc." 
-                                value={formData.description}
-                                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                            <Textarea
+                                id={fieldId + "-description"}
+                                value={form.description}
+                                onChange={event => setForm({ ...form, description: event.target.value })}
+                                placeholder="What happened in this show? Tracklist, guests, etc."
+                                maxLength={category ? undefined : episodeDescriptionLimit}
                                 className="min-h-[100px]"
                             />
                         </div>
+                        {!isEditing && (
+                            <>
+                                <div className="space-y-2">
+                                    <Label htmlFor="file-upload-pie-episodes" className="flex items-center gap-2">
+                                        <Music className="h-4 w-4" /> Audio File (MP3)
+                                    </Label>
+                                    <FileUploader
+                                        bucket="pie-episodes"
+                                        acceptedFileTypes={["audio/mpeg", "audio/mp3", ".mp3"]}
+                                        maxSizeMB={150}
+                                        onUploadComplete={setAudioPath}
+                                        onUploadingChange={setUploadingAudio}
+                                        disabled={saving}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="file-upload-images" className="flex items-center gap-2">
+                                        <ImageIcon className="h-4 w-4" /> Cover Art (Optional)
+                                    </Label>
+                                    <FileUploader
+                                        bucket="images"
+                                        folderPath="presenter-episodes"
+                                        acceptedFileTypes={["image/jpeg", "image/png", "image/webp"]}
+                                        maxSizeMB={10}
+                                        onUploadComplete={setImagePath}
+                                        onUploadingChange={setUploadingImage}
+                                        disabled={saving}
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </fieldset>
 
-                        {/* Audio Upload */}
-                        <div className="space-y-2">
-                            <Label className="flex items-center gap-2">
-                                <Music className="w-4 h-4" />
-                                Audio File (MP3)
-                            </Label>
-                            <FileUploader 
-                                bucket="pie-episodes"
-                                acceptedFileTypes={["audio/mpeg", "audio/mp3"]}
-                                maxSizeMB={150}
-                                onUploadComplete={handleAudioUploadComplete}
-                            />
-                        </div>
-
-                        {/* Cover Art Upload */}
-                        <div className="space-y-2">
-                            <Label className="flex items-center gap-2">
-                                <ImageIcon className="w-4 h-4" />
-                                Cover Art (Optional)
-                            </Label>
-                            <FileUploader 
-                                bucket="images"
-                                acceptedFileTypes={["image/jpeg", "image/png", "image/webp"]}
-                                maxSizeMB={10}
-                                onUploadComplete={(path) => {
-                                    const { data } = supabase.storage.from("images").getPublicUrl(path);
-                                    setImagePath(data.publicUrl);
-                                }}
-                            />
-                        </div>
-                    </div>
-
+                    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                     <DialogFooter>
-                        <Button 
-                            type="button" 
-                            variant="outline" 
-                            onClick={() => onOpenChange(false)}
-                            disabled={loading}
-                        >
+                        <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
                             Cancel
                         </Button>
-                        <Button 
-                            type="submit" 
-                            disabled={loading || !audioPath}
-                            className="min-w-[120px]"
-                        >
-                            {loading ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Saving...
-                                </>
-                            ) : (
-                                "Upload Show"
-                            )}
+                        <Button type="submit" disabled={pending || unchanged || (!isEditing && !audioPath)} className="min-w-32">
+                            {saving && <Loader2 aria-hidden className="mr-2 h-4 w-4 animate-spin" />}
+                            {saving ? "Saving…" : isEditing ? "Save Changes" : "Upload Show"}
                         </Button>
                     </DialogFooter>
                 </form>
