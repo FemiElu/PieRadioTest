@@ -333,6 +333,30 @@ export type Database = {
           },
         ];
       };
+      presenter_episode_cleanup_jobs: {
+        Row: {
+          episode_id: string;
+          presenter_id: string;
+          file_key: string | null;
+          object_id: string | null;
+          outcome: string;
+          attempts: number;
+          next_attempt_at: string;
+          last_error: string | null;
+        };
+        Insert: {
+          episode_id: string;
+          presenter_id: string;
+          file_key?: string | null;
+          object_id?: string | null;
+          outcome: string;
+          attempts?: number;
+          next_attempt_at?: string;
+          last_error?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["presenter_episode_cleanup_jobs"]["Insert"]>;
+        Relationships: [];
+      };
       partnership_cleanup_jobs: {
         Row: {
           id: string;
@@ -1392,6 +1416,13 @@ export type Database = {
       };
     };
     Functions: {
+      presenter_episode_audio_available: { Args: { p_file_key: string }; Returns: boolean };
+      presenter_owns_episode_audio: { Args: { p_file_key: string }; Returns: boolean };
+      delete_presenter_episode: { Args: { p_episode_id: string }; Returns: string };
+      claim_presenter_episode_cleanup: {
+        Args: { p_episode_id?: string; p_limit?: number };
+        Returns: { episode_id: string; file_key: string; attempts: number; outcome: string }[];
+      };
       delete_partnership_draft: { Args: { p_id: string; p_updated_at: string }; Returns: Json };
       claim_partnership_cleanup_job: { Args: { p_job_id: string; p_force?: boolean }; Returns: Json };
       get_partnership_cleanup_manifest: { Args: { p_job_id: string; p_existing_only?: boolean; p_lock_token?: string | null }; Returns: Json };
