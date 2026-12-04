@@ -17,6 +17,29 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("saving a partnership page", () => {
+    it("previews and saves an optional YouTube video, then hides it when the link is cleared", async () => {
+        const fetch = vi.fn(async (_url: string, _options?: RequestInit) => Response.json({
+            id: "saved-page", slug: "video-test", updated_at: "2026-11-04T10:00:00.000Z",
+        }, { status: 201 }));
+        vi.stubGlobal("fetch", fetch);
+        render(<PartnershipForm />);
+        fireEvent.change(screen.getByLabelText("Page URL"), { target: { value: "video-test" } });
+        fireEvent.click(screen.getByText("4. Featured video"));
+
+        const url = screen.getByRole("textbox", { name: "YouTube video link" });
+        fireEvent.change(url, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
+        fireEvent.change(screen.getByRole("textbox", { name: "Video heading (optional)" }), { target: { value: "Partner DJ mix" } });
+        expect(screen.getByRole("button", { name: "Play Partner DJ mix" })).toBeInTheDocument();
+
+        fireEvent.change(url, { target: { value: "" } });
+        expect(screen.queryByRole("button", { name: "Play Partner DJ mix" })).not.toBeInTheDocument();
+        fireEvent.change(url, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+        expect(body.content.video).toEqual({ youtubeUrl: "https://youtu.be/dQw4w9WgXcQ", title: "Partner DJ mix" });
+    }, 20_000);
+
     it("opens Appearance on request and retains color edits when it closes", () => {
         render(<PartnershipForm />);
         const summary = screen.getByText("Appearance", { exact: true }).closest("summary")!;

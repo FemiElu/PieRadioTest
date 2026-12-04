@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { PartnershipPageView } from "@/components/partnerships/partnership-page";
 import { createDefaultPartnership } from "@/components/partnerships/default-content";
@@ -92,5 +92,21 @@ describe("PartnershipPageView", () => {
 
         rerender(<PartnershipPageView {...props} hasPublishedMixes />);
         expect(screen.getByRole("button", { name: "Listen to the Show" })).toBeInTheDocument();
+    });
+
+    it("shows an optional video independently of the radio show and loads the player on request", () => {
+        const content = createDefaultPartnership().content;
+        const { rerender } = render(<PartnershipPageView page={{ ...page, content }} preview />);
+        expect(document.querySelector("#featured-video")).not.toBeInTheDocument();
+
+        content.video = { youtubeUrl: "https://youtu.be/dQw4w9WgXcQ", title: "Partner DJ mix" };
+        rerender(<PartnershipPageView page={{ ...page, content }} preview />);
+        expect(screen.getByRole("heading", { name: "Partner DJ mix" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Listen to the Show" })).not.toBeInTheDocument();
+        expect(screen.queryByTitle("Partner DJ mix")).not.toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Watch on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+
+        fireEvent.click(screen.getByRole("button", { name: "Play Partner DJ mix" }));
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
     });
 });

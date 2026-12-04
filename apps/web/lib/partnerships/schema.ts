@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getYouTubeVideoId } from "./youtube";
 
 const contentHrefSchema = z.string().max(2_048).refine((value) => {
     if (value.trim() === "") return true;
@@ -114,6 +115,13 @@ export const PartnershipContentSchema = z.object({
         eyebrow: textSchema(120),
         footer: textSchema(120),
     }),
+    video: z.object({
+        youtubeUrl: z.string().max(2_048).refine(
+            (value) => !value.trim() || getYouTubeVideoId(value) !== null,
+            "Paste a valid YouTube video link",
+        ),
+        title: textSchema(120).default(""),
+    }).optional(),
     options: z.object({
         waitlist: z.enum(["off", "open", "closed"]),
         pressRelease: z.boolean(),

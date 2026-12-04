@@ -128,7 +128,7 @@ export async function middleware(request: NextRequest) {
         font-src 'self' https://fonts.gstatic.com;
         connect-src 'self' ${supabaseUrl} https://*.supabase.co wss://*.supabase.co https://*.aiir.com https://api.stripe.com https://itunes.apple.com;
         media-src 'self' https://*.aiir.com ${supabaseUrl} https://*.supabase.co blob: data:;
-        frame-src 'self' https://js.stripe.com;
+        frame-src 'self' https://js.stripe.com https://www.youtube-nocookie.com;
     `.replace(/\s{2,}/g, " ").trim();
 
     response.headers.set("Content-Security-Policy", cspHeader);

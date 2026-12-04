@@ -11,6 +11,8 @@ import { joinPartnershipWaitlist, type PartnershipWaitlistState } from "@/app/ac
 import { ShowPreviewDialog } from "@/components/shared/show-preview-dialog";
 import { getPartnershipOptions } from "@/lib/partnerships/options";
 import { getPartnershipOrganizations } from "@/lib/partnerships/organizations";
+import { getYouTubeVideoId } from "@/lib/partnerships/youtube";
+import { PartnershipYouTubeVideo } from "@/components/partnerships/youtube-video";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
 
 type Props = { page: PartnershipPage; preview?: boolean; hasPublishedMixes?: boolean };
@@ -22,6 +24,7 @@ export function PartnershipPageView({ page, preview = false, hasPublishedMixes =
     const acceptsSignups = options.waitlist === "open";
     const pressHref = options.pressRelease ? c.hero.pressHref.trim() : "";
     const showListenButton = options.radioShow && (!c.options || hasPublishedMixes);
+    const videoId = getYouTubeVideoId(c.video?.youtubeUrl ?? "");
     const organizations = getPartnershipOrganizations(page);
     const organizationNames = organizations.map(({ name }) => name.trim()).filter(Boolean);
     const heroLogos = [c.hero.stationLogo, ...organizations.map(({ logo }) => logo)].filter(({ src }) => src.trim());
@@ -108,6 +111,18 @@ export function PartnershipPageView({ page, preview = false, hasPublishedMixes =
                 ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Waitlist form is disabled in preview.</p>
                 : <PartnershipWaitlist slug={page.slug} event={c.event} />)}
         </div></div></section>
+        {videoId && (
+            <section id="featured-video" className="py-16 sm:py-20 lg:py-24" style={{ backgroundColor: "var(--partnership-gallery-background)", color: "var(--partnership-gallery-body-color)" }}>
+                <div className="container mx-auto max-w-screen-2xl px-4 md:px-8">
+                    <div className="mx-auto max-w-4xl">
+                        <p className="mb-3 text-xs font-bold uppercase tracking-[.2em] sm:text-sm" style={{ color: "var(--partnership-brand-color)" }}>Featured video</p>
+                        <h2 className="mb-8 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl" style={{ color: "var(--partnership-gallery-heading-color)" }}>{c.video?.title.trim() || "Watch the video"}</h2>
+                        <PartnershipYouTubeVideo videoId={videoId} title={c.video?.title || "Watch the video"} />
+                        <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm font-bold underline underline-offset-4">Watch on YouTube <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></a>
+                    </div>
+                </div>
+            </section>
+        )}
         <section className="border-t border-border/50 py-12 sm:py-16" style={{ backgroundColor: "var(--partnership-surface-background)", color: "var(--partnership-body-color)" }}><div className="container mx-auto max-w-screen-2xl px-4 text-center md:px-8"><p className="mb-4 text-xs font-bold uppercase tracking-[.2em] sm:text-sm" style={{ color: "var(--partnership-body-color)" }}>{c.socials.eyebrow}</p><h2 className="mb-6 font-display text-xl font-bold sm:text-2xl" style={{ color: "var(--partnership-heading-color)" }}>{c.socials.title}</h2><div className="flex justify-center gap-4">{c.socials.links.filter(link => link.href).map(link => <a key={link.platform} href={link.href} target={external(link.href) ? "_blank" : undefined} rel={external(link.href) ? "noreferrer" : undefined} aria-label={link.label} className="partnership-social-link flex h-12 w-12 items-center justify-center rounded-full border-2 border-border/50 font-bold transition sm:h-14 sm:w-14">{link.label.slice(0, 1)}</a>)}</div></div></section>
         <section className="partnership-closing-banner relative overflow-hidden py-10 text-center text-white sm:py-14"><div className="container relative mx-auto max-w-screen-2xl px-4 md:px-8"><div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-bold uppercase tracking-wider sm:text-sm"><span className="h-2 w-2 rounded-full bg-white"/>{c.closing.badge}</div><h2 className="mb-3 font-display text-2xl font-bold sm:text-3xl lg:text-4xl">{c.closing.title}</h2><p className="mx-auto max-w-lg text-base leading-relaxed text-white/80 sm:text-lg">{c.closing.body}</p></div></section>
         {showListenButton && (

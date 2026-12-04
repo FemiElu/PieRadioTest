@@ -15,11 +15,13 @@ import { ImageField } from "@/components/partnerships/image-field";
 import { PartnershipThemeEditor } from "@/components/partnerships/theme-editor";
 import { MarkdownEditor } from "@/components/partnerships/markdown-editor";
 import { PartnershipEpisodeManager } from "@/components/partnerships/episode-manager";
+import { PartnershipYouTubeVideo } from "@/components/partnerships/youtube-video";
 import { createDefaultPartnership, isPartnershipReadyToPublish } from "@/components/partnerships/default-content";
 import { CreatePartnershipSchema, type CreatePartnershipInput } from "@/lib/partnerships/schema";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
 import { getPartnershipOptions, type PartnershipOptions } from "@/lib/partnerships/options";
 import { notifyPartnershipsUpdated } from "@/lib/partnerships/navigation";
+import { getYouTubeVideoId } from "@/lib/partnerships/youtube";
 
 type PartnershipFormProps = { initialData?: PartnershipPage };
 
@@ -99,6 +101,8 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const { register, watch, setValue, handleSubmit, formState: { errors } } = form;
     const data = watch();
     const content = data.content;
+    const videoUrl = content.video?.youtubeUrl ?? "";
+    const videoId = getYouTubeVideoId(videoUrl);
     const options = getPartnershipOptions(content);
     const acceptsSignups = options.waitlist === "open";
     const setOptions = (change: Partial<PartnershipOptions>) => {
@@ -414,7 +418,34 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                 </div>
             </Section>
 
-            <Section title="4. Social links" description="The Instagram, X and Facebook destinations.">
+            <Section title="4. Featured video" description="Optional YouTube show, DJ mix or event film.">
+                <div className="space-y-2">
+                    <label htmlFor="partnership-video-url" className="text-sm font-bold text-[#141827]">YouTube video link</label>
+                    <Input
+                        id="partnership-video-url"
+                        type="url"
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        aria-invalid={!!errors.content?.video?.youtubeUrl || (!!videoUrl.trim() && !videoId)}
+                        aria-describedby={videoUrl.trim() && !videoId ? "partnership-video-help partnership-video-error" : "partnership-video-help"}
+                        {...register("content.video.youtubeUrl")}
+                    />
+                    <p id="partnership-video-help" className="text-xs text-zinc-500">Paste a YouTube video link. Leave this blank to omit the video from the page.</p>
+                    {videoUrl.trim() && !videoId && <p id="partnership-video-error" className="text-xs text-red-600" role="alert">Paste a valid YouTube video link.</p>}
+                </div>
+                {videoUrl.trim() && (
+                    <TextField id="partnership-video-title" label="Video heading (optional)" name="content.video.title" register={register} placeholder="Watch the video" />
+                )}
+                {videoId && (
+                    <div className="space-y-3">
+                        <p className="text-sm font-bold text-[#141827]">Video preview</p>
+                        <div className="mx-auto max-w-3xl">
+                            <PartnershipYouTubeVideo key={videoId} videoId={videoId} title={content.video?.title || "Watch the video"} />
+                        </div>
+                    </div>
+                )}
+            </Section>
+
+            <Section title="5. Social links" description="The Instagram, X and Facebook destinations.">
                 <div className="grid gap-4 sm:grid-cols-2">
                     {text("content.socials.eyebrow", "Social eyebrow")}
                     {text("content.socials.title", "Social heading")}
@@ -430,7 +461,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                 </div>
             </Section>
 
-            <Section title="5. Closing banner" description="The fixed final banner.">
+            <Section title="6. Closing banner" description="The fixed final banner.">
                 <div className="grid gap-4 sm:grid-cols-2">
                     {text("content.closing.badge", "Banner badge")}
                     {text("content.closing.title", "Banner heading")}
