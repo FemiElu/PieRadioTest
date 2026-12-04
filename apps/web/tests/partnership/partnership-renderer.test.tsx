@@ -109,4 +109,16 @@ describe("PartnershipPageView", () => {
         fireEvent.click(screen.getByRole("button", { name: "Play Partner DJ mix" }));
         expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
     });
+
+    it("renders a playlist player and a playlist fallback link", () => {
+        const content = createDefaultPartnership().content;
+        content.video = { youtubeUrl: "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E.", title: "" };
+        render(<PartnershipPageView page={{ ...page, content }} preview />);
+
+        expect(screen.getByText("Featured playlist")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Watch the playlist" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Open playlist on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E");
+        fireEvent.click(screen.getByRole("button", { name: "Play Watch the playlist" }));
+        expect(screen.getByTitle("Watch the playlist")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed?listType=playlist&list=PLfErMy7vdJ6E&autoplay=1");
+    });
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getYouTubeVideoId } from "./youtube";
+import { getYouTubeMedia } from "./youtube";
 
 const contentHrefSchema = z.string().max(2_048).refine((value) => {
     if (value.trim() === "") return true;
@@ -117,8 +117,8 @@ export const PartnershipContentSchema = z.object({
     }),
     video: z.object({
         youtubeUrl: z.string().max(2_048).refine(
-            (value) => !value.trim() || getYouTubeVideoId(value) !== null,
-            "Paste a valid YouTube video link",
+            (value) => !value.trim() || getYouTubeMedia(value) !== null,
+            "Paste a valid YouTube video or playlist link",
         ),
         title: textSchema(120).default(""),
     }).optional(),

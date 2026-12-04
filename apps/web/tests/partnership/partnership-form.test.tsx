@@ -24,11 +24,11 @@ describe("saving a partnership page", () => {
         vi.stubGlobal("fetch", fetch);
         render(<PartnershipForm />);
         fireEvent.change(screen.getByLabelText("Page URL"), { target: { value: "video-test" } });
-        fireEvent.click(screen.getByText("4. Featured video"));
+        fireEvent.click(screen.getByText("4. Featured video or playlist"));
 
-        const url = screen.getByRole("textbox", { name: "YouTube video link" });
+        const url = screen.getByRole("textbox", { name: "YouTube video or playlist link" });
         fireEvent.change(url, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
-        fireEvent.change(screen.getByRole("textbox", { name: "Video heading (optional)" }), { target: { value: "Partner DJ mix" } });
+        fireEvent.change(screen.getByRole("textbox", { name: "Section heading (optional)" }), { target: { value: "Partner DJ mix" } });
         expect(screen.getByRole("button", { name: "Play Partner DJ mix" })).toBeInTheDocument();
 
         fireEvent.change(url, { target: { value: "" } });
@@ -38,6 +38,26 @@ describe("saving a partnership page", () => {
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
         expect(body.content.video).toEqual({ youtubeUrl: "https://youtu.be/dQw4w9WgXcQ", title: "Partner DJ mix" });
+    }, 20_000);
+
+    it("accepts a pasted playlist link with sentence punctuation and saves it", async () => {
+        const fetch = vi.fn(async (_url: string, _options?: RequestInit) => Response.json({
+            id: "saved-page", slug: "playlist-test", updated_at: "2026-11-04T10:00:00.000Z",
+        }, { status: 201 }));
+        vi.stubGlobal("fetch", fetch);
+        render(<PartnershipForm />);
+        fireEvent.change(screen.getByLabelText("Page URL"), { target: { value: "playlist-test" } });
+        fireEvent.click(screen.getByText("4. Featured video or playlist"));
+        fireEvent.change(screen.getByRole("textbox", { name: "YouTube video or playlist link" }), {
+            target: { value: "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E." },
+        });
+
+        expect(screen.getByText("Playlist preview")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Play Watch the playlist" })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
+        expect(body.content.video.youtubeUrl).toBe("https://www.youtube.com/playlist?list=PLfErMy7vdJ6E.");
     }, 20_000);
 
     it("opens Appearance on request and retains color edits when it closes", () => {

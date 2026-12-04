@@ -11,8 +11,8 @@ import { joinPartnershipWaitlist, type PartnershipWaitlistState } from "@/app/ac
 import { ShowPreviewDialog } from "@/components/shared/show-preview-dialog";
 import { getPartnershipOptions } from "@/lib/partnerships/options";
 import { getPartnershipOrganizations } from "@/lib/partnerships/organizations";
-import { getYouTubeVideoId } from "@/lib/partnerships/youtube";
-import { PartnershipYouTubeVideo } from "@/components/partnerships/youtube-video";
+import { getYouTubeMedia, getYouTubePageUrl } from "@/lib/partnerships/youtube";
+import { PartnershipYouTubePlayer } from "@/components/partnerships/youtube-player";
 import type { PartnershipPage } from "@/lib/partnerships/queries";
 
 type Props = { page: PartnershipPage; preview?: boolean; hasPublishedMixes?: boolean };
@@ -24,7 +24,7 @@ export function PartnershipPageView({ page, preview = false, hasPublishedMixes =
     const acceptsSignups = options.waitlist === "open";
     const pressHref = options.pressRelease ? c.hero.pressHref.trim() : "";
     const showListenButton = options.radioShow && (!c.options || hasPublishedMixes);
-    const videoId = getYouTubeVideoId(c.video?.youtubeUrl ?? "");
+    const youtubeMedia = getYouTubeMedia(c.video?.youtubeUrl ?? "");
     const organizations = getPartnershipOrganizations(page);
     const organizationNames = organizations.map(({ name }) => name.trim()).filter(Boolean);
     const heroLogos = [c.hero.stationLogo, ...organizations.map(({ logo }) => logo)].filter(({ src }) => src.trim());
@@ -111,14 +111,14 @@ export function PartnershipPageView({ page, preview = false, hasPublishedMixes =
                 ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Waitlist form is disabled in preview.</p>
                 : <PartnershipWaitlist slug={page.slug} event={c.event} />)}
         </div></div></section>
-        {videoId && (
+        {youtubeMedia && (
             <section id="featured-video" className="py-16 sm:py-20 lg:py-24" style={{ backgroundColor: "var(--partnership-gallery-background)", color: "var(--partnership-gallery-body-color)" }}>
                 <div className="container mx-auto max-w-screen-2xl px-4 md:px-8">
                     <div className="mx-auto max-w-4xl">
-                        <p className="mb-3 text-xs font-bold uppercase tracking-[.2em] sm:text-sm" style={{ color: "var(--partnership-brand-color)" }}>Featured video</p>
-                        <h2 className="mb-8 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl" style={{ color: "var(--partnership-gallery-heading-color)" }}>{c.video?.title.trim() || "Watch the video"}</h2>
-                        <PartnershipYouTubeVideo videoId={videoId} title={c.video?.title || "Watch the video"} />
-                        <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm font-bold underline underline-offset-4">Watch on YouTube <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></a>
+                        <p className="mb-3 text-xs font-bold uppercase tracking-[.2em] sm:text-sm" style={{ color: "var(--partnership-brand-color)" }}>Featured {youtubeMedia.kind}</p>
+                        <h2 className="mb-8 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl" style={{ color: "var(--partnership-gallery-heading-color)" }}>{c.video?.title.trim() || (youtubeMedia.kind === "playlist" ? "Watch the playlist" : "Watch the video")}</h2>
+                        <PartnershipYouTubePlayer key={`${youtubeMedia.kind}:${youtubeMedia.id}`} media={youtubeMedia} title={c.video?.title || (youtubeMedia.kind === "playlist" ? "Watch the playlist" : "Watch the video")} />
+                        <a href={getYouTubePageUrl(youtubeMedia)} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-2 text-sm font-bold underline underline-offset-4">{youtubeMedia.kind === "playlist" ? "Open playlist on YouTube" : "Watch on YouTube"} <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></a>
                     </div>
                 </div>
             </section>

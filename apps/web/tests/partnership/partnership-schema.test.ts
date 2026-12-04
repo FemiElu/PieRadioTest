@@ -34,6 +34,8 @@ describe("partnership page content", () => {
         expect(CreatePartnershipSchema.parse({ ...draft, content: legacyContent }).content.video).toBeUndefined();
         draft.content.video = { youtubeUrl: "https://youtu.be/dQw4w9WgXcQ", title: "Partner DJ mix" };
         expect(CreatePartnershipSchema.parse(draft).content.video).toEqual(draft.content.video);
+        draft.content.video.youtubeUrl = "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E.";
+        expect(CreatePartnershipSchema.parse(draft).content.video?.youtubeUrl).toBe(draft.content.video.youtubeUrl);
         expect(CreatePartnershipSchema.parse({
             ...draft,
             content: { ...legacyContent, video: { youtubeUrl: "https://youtu.be/dQw4w9WgXcQ" } },
