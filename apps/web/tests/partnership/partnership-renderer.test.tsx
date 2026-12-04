@@ -94,7 +94,7 @@ describe("PartnershipPageView", () => {
         expect(screen.getByRole("button", { name: "Listen to the Show" })).toBeInTheDocument();
     });
 
-    it("shows an optional video independently of the radio show and loads the player on request", () => {
+    it("shows an optional video independently of the radio show and loads the player without autoplay", () => {
         const content = createDefaultPartnership().content;
         const { rerender } = render(<PartnershipPageView page={{ ...page, content }} preview />);
         expect(document.querySelector("#featured-video")).not.toBeInTheDocument();
@@ -103,11 +103,9 @@ describe("PartnershipPageView", () => {
         rerender(<PartnershipPageView page={{ ...page, content }} preview />);
         expect(screen.getByRole("heading", { name: "Partner DJ mix" })).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Listen to the Show" })).not.toBeInTheDocument();
-        expect(screen.queryByTitle("Partner DJ mix")).not.toBeInTheDocument();
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("loading", "lazy");
         expect(screen.getByRole("link", { name: "Watch on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-
-        fireEvent.click(screen.getByRole("button", { name: "Play Partner DJ mix" }));
-        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
     });
 
     it("renders a playlist player and a playlist fallback link", () => {
@@ -118,7 +116,6 @@ describe("PartnershipPageView", () => {
         expect(screen.getByText("Featured playlist")).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Watch the playlist" })).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Open playlist on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E");
-        fireEvent.click(screen.getByRole("button", { name: "Play Watch the playlist" }));
-        expect(screen.getByTitle("Watch the playlist")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed?listType=playlist&list=PLfErMy7vdJ6E&autoplay=1");
+        expect(screen.getByTitle("Watch the playlist")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed?listType=playlist&list=PLfErMy7vdJ6E");
     });
 });

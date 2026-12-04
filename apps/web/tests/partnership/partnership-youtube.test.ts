@@ -29,9 +29,9 @@ describe("partnership YouTube links", () => {
     });
 
     it("builds safe player and fallback links for each type", () => {
-        expect(getYouTubeEmbedUrl({ kind: "video", id })).toBe(`https://www.youtube-nocookie.com/embed/${id}?autoplay=1`);
+        expect(getYouTubeEmbedUrl({ kind: "video", id })).toBe(`https://www.youtube-nocookie.com/embed/${id}`);
         expect(getYouTubePageUrl({ kind: "video", id })).toBe(`https://www.youtube.com/watch?v=${id}`);
-        expect(getYouTubeEmbedUrl({ kind: "playlist", id: playlistId })).toBe(`https://www.youtube-nocookie.com/embed?listType=playlist&list=${playlistId}&autoplay=1`);
+        expect(getYouTubeEmbedUrl({ kind: "playlist", id: playlistId })).toBe(`https://www.youtube-nocookie.com/embed?listType=playlist&list=${playlistId}`);
         expect(getYouTubePageUrl({ kind: "playlist", id: playlistId })).toBe(`https://www.youtube.com/playlist?list=${playlistId}`);
     });
 

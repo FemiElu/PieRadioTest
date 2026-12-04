@@ -29,10 +29,10 @@ describe("saving a partnership page", () => {
         const url = screen.getByRole("textbox", { name: "YouTube video or playlist link" });
         fireEvent.change(url, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
         fireEvent.change(screen.getByRole("textbox", { name: "Section heading (optional)" }), { target: { value: "Partner DJ mix" } });
-        expect(screen.getByRole("button", { name: "Play Partner DJ mix" })).toBeInTheDocument();
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
 
         fireEvent.change(url, { target: { value: "" } });
-        expect(screen.queryByRole("button", { name: "Play Partner DJ mix" })).not.toBeInTheDocument();
+        expect(screen.queryByTitle("Partner DJ mix")).not.toBeInTheDocument();
         fireEvent.change(url, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
         fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -53,7 +53,7 @@ describe("saving a partnership page", () => {
         });
 
         expect(screen.getByText("Playlist preview")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Play Watch the playlist" })).toBeInTheDocument();
+        expect(screen.getByTitle("Watch the playlist")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed?listType=playlist&list=PLfErMy7vdJ6E");
         fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));

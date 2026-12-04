@@ -61,8 +61,8 @@ export function getYouTubeMedia(value: string): YouTubeMedia | null {
 
 export function getYouTubeEmbedUrl(media: YouTubeMedia): string {
     return media.kind === "playlist"
-        ? `https://www.youtube-nocookie.com/embed?listType=playlist&list=${media.id}&autoplay=1`
-        : `https://www.youtube-nocookie.com/embed/${media.id}?autoplay=1`;
+        ? `https://www.youtube-nocookie.com/embed?listType=playlist&list=${media.id}`
+        : `https://www.youtube-nocookie.com/embed/${media.id}`;
 }
 
 export function getYouTubePageUrl(media: YouTubeMedia): string {
