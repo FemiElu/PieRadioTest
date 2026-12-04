@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import { PartnershipPageView } from "@/components/partnerships/partnership-page";
 import { createDefaultPartnership } from "@/components/partnerships/default-content";
@@ -92,5 +92,30 @@ describe("PartnershipPageView", () => {
 
         rerender(<PartnershipPageView {...props} hasPublishedMixes />);
         expect(screen.getByRole("button", { name: "Listen to the Show" })).toBeInTheDocument();
+    });
+
+    it("shows an optional video independently of the radio show and loads the player without autoplay", () => {
+        const content = createDefaultPartnership().content;
+        const { rerender } = render(<PartnershipPageView page={{ ...page, content }} preview />);
+        expect(document.querySelector("#featured-video")).not.toBeInTheDocument();
+
+        content.video = { youtubeUrl: "https://youtu.be/dQw4w9WgXcQ", title: "Partner DJ mix" };
+        rerender(<PartnershipPageView page={{ ...page, content }} preview />);
+        expect(screen.getByRole("heading", { name: "Partner DJ mix" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Listen to the Show" })).not.toBeInTheDocument();
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+        expect(screen.getByTitle("Partner DJ mix")).toHaveAttribute("loading", "lazy");
+        expect(screen.getByRole("link", { name: "Watch on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+    });
+
+    it("renders a playlist player and a playlist fallback link", () => {
+        const content = createDefaultPartnership().content;
+        content.video = { youtubeUrl: "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E.", title: "" };
+        render(<PartnershipPageView page={{ ...page, content }} preview />);
+
+        expect(screen.getByText("Featured playlist")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Watch the playlist" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Open playlist on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/playlist?list=PLfErMy7vdJ6E");
+        expect(screen.getByTitle("Watch the playlist")).toHaveAttribute("src", "https://www.youtube-nocookie.com/embed?listType=playlist&list=PLfErMy7vdJ6E");
     });
 });

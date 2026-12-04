@@ -71,6 +71,7 @@ export function createDefaultPartnership(): CreatePartnershipInput {
                 eyebrow: "Partner Spotlight",
                 footer: "Powered by Pie Radio",
             },
+            video: { youtubeUrl: "", title: "" },
             options: { waitlist: "off", pressRelease: false, radioShow: false },
         },
     };
