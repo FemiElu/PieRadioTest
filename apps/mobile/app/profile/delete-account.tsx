@@ -142,7 +142,7 @@ export default function DeleteAccountScreen() {
                 {/* Warning banner */}
                 <View style={styles.warningBanner}>
                     <View style={styles.warningIconBox}>
-                        <Ionicons name="alert-triangle" size={24} color="#dc2626" />
+                        <Ionicons name="warning" size={24} color="#dc2626" />
                     </View>
                     <Text style={styles.warningTitle}>Danger Zone</Text>
                     <Text style={styles.warningText}>

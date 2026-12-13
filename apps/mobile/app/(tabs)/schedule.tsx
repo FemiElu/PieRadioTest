@@ -90,7 +90,8 @@ function BlinkingDot() {
 
 export default function ScheduleScreen() {
   const router = useRouter();
-  const { isPlaying, isLoading: isAudioLoading, togglePlay } = useMobileAudio();
+  const { isLiveStream, liveRequested, hasError, isLoading: isAudioLoading, togglePlay, switchToLive } = useMobileAudio();
+  const canPauseLive = isLiveStream && liveRequested && !hasError;
   // Dynamic current time for live indicator
   const [currentTime, setCurrentTime] = useState(new Date());
   useEffect(() => {
@@ -312,10 +313,10 @@ export default function ScheduleScreen() {
 
                       {isLive && (
                         <TouchableOpacity
-                          onPress={togglePlay}
+                          onPress={isLiveStream ? togglePlay : switchToLive}
                           disabled={isAudioLoading}
                           accessibilityRole="button"
-                          accessibilityLabel={isPlaying ? "Pause Stream" : "Listen Live"}
+                          accessibilityLabel={canPauseLive ? "Pause Stream" : "Listen Live"}
                           className="self-start"
                         >
                           <View className="flex-row items-center bg-primary px-2.5 py-1 rounded-full min-h-7">
@@ -324,13 +325,13 @@ export default function ScheduleScreen() {
                             ) : (
                               <>
                                 <Ionicons
-                                  name={isPlaying ? "pause" : "play"}
+                                  name={canPauseLive ? "pause" : "play"}
                                   size={12}
                                   color="white"
                                   style={{ marginRight: 4 }}
                                 />
                                 <Text className="text-white text-[10px] font-bold">
-                                  {isPlaying ? "Pause" : "Listen"}
+                                  {canPauseLive ? "Pause" : "Listen"}
                                 </Text>
                               </>
                             )}

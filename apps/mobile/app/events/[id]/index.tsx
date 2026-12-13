@@ -99,7 +99,7 @@ export default function EventDetailScreen() {
 
                     <View className="absolute bottom-8 left-5 right-5 space-y-4">
                         <View className="flex-row items-center space-x-3">
-                            <EventStatusBadge status={event.status} />
+                            <EventStatusBadge status={event.status} startTime={event.start_time} endTime={event.end_time} />
                             <View className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
                                 <Text className="text-white text-[10px] font-black uppercase tracking-widest">
                                     {EVENT_CATEGORY_LABELS[event.category]}

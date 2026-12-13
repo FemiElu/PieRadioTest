@@ -1,12 +1,14 @@
 import { View, Text } from 'react-native';
 import type { EventStatus } from '../../lib/events/types';
-import { EVENT_STATUS_LABELS } from '../../lib/events/types';
+import { EVENT_STATUS_LABELS, getDerivedEventStatus } from '../../lib/events/types';
 
 interface EventStatusBadgeProps {
     status: EventStatus;
+    startTime?: string;
+    endTime?: string | null;
 }
 
-export function EventStatusBadge({ status }: EventStatusBadgeProps) {
+export function EventStatusBadge({ status, startTime, endTime }: EventStatusBadgeProps) {
     const getStatusStyles = () => {
         switch (status) {
             case "upcoming": return "bg-emerald-500";
@@ -16,10 +18,12 @@ export function EventStatusBadge({ status }: EventStatusBadgeProps) {
         }
     };
 
+    const currentStatus = startTime ? getDerivedEventStatus(status, startTime, endTime || null) : status;
+
     return (
         <View className={`px-2 py-0.5 rounded-md self-start ${getStatusStyles()}`}>
             <Text className="text-white text-[10px] font-black uppercase tracking-widest">
-                {EVENT_STATUS_LABELS[status] || status}
+                {EVENT_STATUS_LABELS[currentStatus] || currentStatus}
             </Text>
         </View>
     );

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pie Radio",
     "slug": "pie-radio",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "pieradio",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,15 +14,14 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.pieradio.mobile",
-      "buildNumber": "1",
+      "buildNumber": "4",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "UIBackgroundModes": [
-          "audio",
           "audio"
         ],
-        "NSUserTrackingUsageDescription": "Pie Radio does not use tracking or advertising SDKs.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -34,7 +33,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.pieradio.mobile",
-      "versionCode": 3,
+      "versionCode": 6,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -47,6 +46,7 @@
     },
     "plugins": [
       "expo-asset",
+      "expo-apple-authentication",
       [
         "expo-av",
         {

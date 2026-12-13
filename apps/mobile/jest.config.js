@@ -1,3 +1,5 @@
+const { dirname } = require("node:path");
+
 module.exports = {
   preset: "react-native",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
@@ -6,7 +8,7 @@ module.exports = {
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/$1",
     "^@packages/types$": "<rootDir>/../../packages/types/src/database.ts",
-    "^react-native$": "<rootDir>/node_modules/react-native",
+    "^react-native$": dirname(require.resolve("react-native/package.json")),
   },
 };
 

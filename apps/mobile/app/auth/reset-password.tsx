@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
     View,
     Text,
@@ -21,15 +21,8 @@ export default function ResetPasswordScreen() {
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [isSuccess, setIsSuccess] = useState(false);
-    const [isCheckingSession, setIsCheckingSession] = useState(true);
-
-    useEffect(() => {
-        // Wait a bit for Supabase to process the recovery link
-        const timer = setTimeout(() => {
-            setIsCheckingSession(false);
-        }, 2000);
-        return () => clearTimeout(timer);
-    }, []);
+    const isVerifyingSession = authLoading;
+    const hasInvalidSession = !authLoading && !session && !isSuccess;
 
     const handleUpdate = async () => {
         if (password.length < 6) {
@@ -54,16 +47,16 @@ export default function ResetPasswordScreen() {
         }
     };
 
-    if (isCheckingSession) {
+    if (isVerifyingSession) {
         return (
             <View style={[styles.container, styles.centered]}>
                 <ActivityIndicator size="large" color="#dc2626" />
-                <Text style={styles.loadingText}>Verifying session...</Text>
+                <Text style={styles.loadingText}>Verifying your reset link...</Text>
             </View>
         );
     }
 
-    if (!session && !isSuccess) {
+    if (hasInvalidSession) {
         return (
             <View style={[styles.container, styles.centered, { padding: 24 }]}>
                 <Ionicons name="alert-circle-outline" size={64} color="#ef4444" />

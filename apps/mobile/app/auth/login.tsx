@@ -14,9 +14,10 @@ import {
 import { Link, router } from 'expo-router';
 import { useAuth } from '@/context/auth-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as AppleAuthentication from 'expo-apple-authentication';
 
 export default function LoginScreen() {
-    const { signInWithEmail, signInWithGoogle, isLoading } = useAuth();
+    const { signInWithEmail, signInWithGoogle, signInWithApple, isLoading } = useAuth();
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -46,6 +47,16 @@ export default function LoginScreen() {
         setError('');
         try {
             await signInWithGoogle();
+            router.replace('/(tabs)');
+        } catch (err) {
+            // Error is handled in auth context with Alert
+        }
+    };
+
+    const handleAppleLogin = async () => {
+        setError('');
+        try {
+            await signInWithApple();
             router.replace('/(tabs)');
         } catch (err) {
             // Error is handled in auth context with Alert
@@ -146,6 +157,17 @@ export default function LoginScreen() {
                     <Text style={styles.dividerText}>or continue with</Text>
                     <View style={styles.dividerLine} />
                 </View>
+
+                {/* Apple Sign In (iOS Only) */}
+                {Platform.OS === 'ios' && (
+                    <AppleAuthentication.AppleAuthenticationButton
+                        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                        cornerRadius={16}
+                        style={styles.appleButton}
+                        onPress={handleAppleLogin}
+                    />
+                )}
 
                 {/* Google Sign In */}
                 <TouchableOpacity
@@ -306,6 +328,11 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         fontSize: 14,
         fontWeight: '600',
+    },
+    appleButton: {
+        width: '100%',
+        height: 56,
+        marginBottom: 16,
     },
     socialButton: {
         flexDirection: 'row',

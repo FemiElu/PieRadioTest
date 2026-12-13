@@ -78,6 +78,7 @@ describe("News tab", () => {
           author_name: "Team",
           tier: "update",
           category: "News",
+          is_featured: false,
           published_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         },

@@ -37,7 +37,7 @@ export function useCurrentShow() {
                         )
                     `)
                     .lte("start_time", now)
-                    .gte("end_time", now)
+                    .gt("end_time", now)
                     .order("start_time", { ascending: false })
                     .limit(1);
 
@@ -53,12 +53,13 @@ export function useCurrentShow() {
                         end_time: show.end_time,
                         is_live: !!show.is_live,
                         image_url: show.image_url,
-                        presenter_name: (show.presenter as any)?.full_name || (show.presenter as any)?.username || "Pie Radio Presenter"
+                        presenter_name: (show.presenter as any)?.full_name || (show.presenter as any)?.username || null
                     });
                 } else {
                     setCurrentShow(null);
                 }
             } catch (err) {
+                setCurrentShow(previous => previous && new Date(previous.end_time).getTime() > Date.now() ? previous : null);
                 console.error("Error fetching current show:", err);
             } finally {
                 setLoading(false);

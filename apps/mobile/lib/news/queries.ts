@@ -7,9 +7,9 @@ import {
 } from "@/lib/news/types";
 
 const LIST_COLUMNS =
-  "id,slug,title,summary,cover_image_url,author_name,tier,category,published_at,created_at";
+  "id,slug,title,summary,cover_image_url,author_name,tier,category,is_featured,published_at,created_at";
 const DETAIL_COLUMNS =
-  "id,slug,title,content,summary,cover_image_url,author_name,tier,category,published_at,created_at,audio_preview_url";
+  "id,slug,title,content,summary,cover_image_url,author_name,tier,category,is_featured,published_at,created_at,audio_preview_url";
 
 export async function fetchPublishedNewsCardsPage({
   page = 1,
@@ -70,5 +70,37 @@ export async function fetchPublishedArticleBySlug(
   }
 
   return toNewsArticleDetail(data);
+}
+
+export async function fetchFeaturedArticle(): Promise<NewsArticleCard | null> {
+  // 1. Try to get the latest published featured article
+  const { data: featuredData, error: featuredError } = await supabase
+    .from("news_articles")
+    .select(LIST_COLUMNS)
+    .eq("status", "published")
+    .eq("is_featured", true)
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!featuredError && featuredData) {
+    return toNewsArticleCard(featuredData);
+  }
+
+  // 2. Fallback to the latest published article overall
+  const { data: latestData, error: latestError } = await supabase
+    .from("news_articles")
+    .select(LIST_COLUMNS)
+    .eq("status", "published")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (latestError) {
+    console.error("[news/queries] fetchFeaturedArticle error:", latestError.message);
+    return null;
+  }
+
+  return latestData ? toNewsArticleCard(latestData) : null;
 }
 

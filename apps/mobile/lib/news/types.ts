@@ -21,6 +21,7 @@ export interface NewsArticleCard {
   author_name: string | null;
   tier: NewsTier;
   category: string | null;
+  is_featured: boolean;
   published_at: string | null;
   created_at: string | null;
 }
@@ -30,7 +31,7 @@ export interface NewsArticleDetail extends NewsArticleCard {
   audio_preview_url: string | null;
 }
 
-export function toNewsArticleCard(row: NewsArticleRow): NewsArticleCard {
+export function toNewsArticleCard(row: NewsArticleCard): NewsArticleCard {
   return {
     id: row.id,
     slug: row.slug,
@@ -40,12 +41,13 @@ export function toNewsArticleCard(row: NewsArticleRow): NewsArticleCard {
     author_name: row.author_name,
     tier: row.tier,
     category: row.category,
+    is_featured: row.is_featured,
     published_at: row.published_at,
     created_at: row.created_at,
   };
 }
 
-export function toNewsArticleDetail(row: NewsArticleRow): NewsArticleDetail {
+export function toNewsArticleDetail(row: NewsArticleDetail): NewsArticleDetail {
   return {
     ...toNewsArticleCard(row),
     content: row.content,

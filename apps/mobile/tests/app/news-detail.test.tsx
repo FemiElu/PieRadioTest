@@ -50,6 +50,7 @@ describe("News detail", () => {
       author_name: "Editorial Team",
       tier: "breaking",
       category: "News",
+      is_featured: false,
       published_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       audio_preview_url: null,
@@ -60,8 +61,8 @@ describe("News detail", () => {
       .mockResolvedValue({ action: Share.sharedAction });
     render(<NewsDetailScreen />);
 
-    await waitFor(
-      () => expect(screen.getByText("Daily Headline")).toBeTruthy(),
+    await waitFor(() =>
+      expect(screen.getByText("Daily Headline")).toBeTruthy(),
       { timeout: 5000 },
     );
     fireEvent.press(screen.getByText("Share"));
