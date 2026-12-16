@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.pieradio.mobile",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "usesAppleSignIn": true,
       "infoPlist": {
         "UIBackgroundModes": [
@@ -33,7 +33,7 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.pieradio.mobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -68,6 +68,9 @@
         "projectId": "682f5632-9589-4210-9266-696a172e8e4b"
       }
     },
-    "owner": "efem200"
+    "owner": "efem200",
+    "experiments": {
+      "autolinkingModuleResolution": true
+    }
   }
 }

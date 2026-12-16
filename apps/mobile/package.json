@@ -8,7 +8,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "postinstall": "node scripts/apply-expo-av-patch.cjs",
-    "test": "jest"
+    "test": "jest",
+    "verify:release": "expo export --platform all --clear --source-maps --max-workers 2 --output-dir dist/release-check && node scripts/verify-react-bundle.cjs dist/release-check"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -38,6 +39,7 @@
     "expo-web-browser": "~15.0.10",
     "nativewind": "^2.0.11",
     "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",

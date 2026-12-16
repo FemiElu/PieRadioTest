@@ -1,26 +1,10 @@
 const { getDefaultConfig } = require('expo/metro-config');
-const { FileStore } = require('metro-cache');
-const path = require('path');
+const path = require('node:path');
 
-const projectRoot = __dirname;
-const workspaceRoot = path.resolve(projectRoot, '../..');
+const config = getDefaultConfig(__dirname);
 
-const config = getDefaultConfig(projectRoot);
-
-// 1. Watch all files within the monorepo
-config.watchFolders = [workspaceRoot];
-
-// 2. Let Metro know where to resolve packages
-config.resolver.nodeModulesPaths = [
-    path.resolve(projectRoot, 'node_modules'),
-    path.resolve(workspaceRoot, 'node_modules'),
-];
-
-// 3. Use metro-cache to speed up builds
-config.cacheStores = [
-    new FileStore({
-        root: path.join(projectRoot, 'node_modules/.cache/metro'),
-    }),
-];
+// news-links.ts is shared source outside a workspace package. Expo already
+// watches workspace packages and node_modules; include this source folder too.
+config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../../packages')];
 
 module.exports = config;
