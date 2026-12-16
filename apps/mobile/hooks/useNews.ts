@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { fetchPublishedNewsCardsPage } from "@/lib/news/queries";
 import {
@@ -12,6 +13,8 @@ import type { NewsArticleCard } from "@/lib/news/types";
 type UseNewsState = {
   featured: NewsArticleCard | null;
   articles: NewsArticleCard[];
+  total: number;
+  fetchedCount: number;
 };
 
 const NEWS_CACHE_KEY = "news-mvp";
@@ -24,34 +27,59 @@ export function __resetNewsCacheForTests() {
 
 function pickFeatured(articles: NewsArticleCard[]): NewsArticleCard | null {
   return (
-    articles.find((article) => article.tier === "breaking" || article.tier === "trending") ??
+    articles.find(
+      (article) => article.tier === "breaking" || article.tier === "trending",
+    ) ??
     articles[0] ??
     null
   );
 }
 
 export function useNews() {
-  const [state, setState] = useState<UseNewsState>({ featured: null, articles: [] });
+  const [state, setState] = useState<UseNewsState>({
+    featured: null,
+    articles: [],
+    total: 0,
+    fetchedCount: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [total, setTotal] = useState(0);
   const [prefsReady, setPrefsReady] = useState(false);
   const [preferences, setPreferences] = useState<NewsPreferences>({
     selectedCategory: "all",
     bookmarkedSlugs: [],
   });
   const [searchTerm, setSearchTerm] = useState("");
-  const stateRef = useRef<UseNewsState>({ featured: null, articles: [] });
+  const stateRef = useRef(state);
+  const preferencesRef = useRef(preferences);
+  const mountedRef = useRef(true);
+  const requestEpoch = useRef(0);
+  const morePending = useRef(false);
   const pageRef = useRef(1);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestEpoch.current++;
+    };
+  }, []);
 
   const fetchPage = useCallback(
     async (targetPage: number, isManualRefresh: boolean) => {
+      const epoch =
+        targetPage === 1 ? ++requestEpoch.current : requestEpoch.current;
+      const isCurrent = () =>
+        mountedRef.current && epoch === requestEpoch.current;
       const canUseCache =
-        targetPage === 1 && preferences.selectedCategory === "all" && searchTerm.trim() === "";
+        targetPage === 1 &&
+        preferences.selectedCategory === "all" &&
+        searchTerm.trim() === "";
       if (canUseCache && newsCache.has(NEWS_CACHE_KEY) && !isManualRefresh) {
-        setState(newsCache.get(NEWS_CACHE_KEY)!);
+        stateRef.current = newsCache.get(NEWS_CACHE_KEY)!;
+        setState(stateRef.current);
         setLoading(false);
       } else if (targetPage === 1) {
         setLoading(true);
@@ -71,14 +99,30 @@ export function useNews() {
           category: preferences.selectedCategory,
           search: searchTerm.trim(),
         });
+        if (!isCurrent()) return;
 
         const raw = result.articles;
-        const featured = targetPage === 1 ? pickFeatured(raw) : stateRef.current.featured;
+        const featured =
+          targetPage === 1 ? pickFeatured(raw) : stateRef.current.featured;
         const pageItems =
-          targetPage === 1 && featured ? raw.filter((article) => article.id !== featured.id) : raw;
+          targetPage === 1 && featured
+            ? raw.filter((article) => article.id !== featured.id)
+            : raw;
         const merged =
-          targetPage === 1 ? pageItems : [...stateRef.current.articles, ...pageItems];
-        const next = { featured, articles: merged };
+          targetPage === 1
+            ? pageItems
+            : [...stateRef.current.articles, ...pageItems];
+        const fetchedCount =
+          (targetPage === 1 ? 0 : stateRef.current.fetchedCount) + raw.length;
+        const next = {
+          featured,
+          articles: Array.from(
+            new Map(merged.map((article) => [article.id, article])).values(),
+          ),
+          total: result.total,
+          // An empty page can occur after editorial changes; do not loop forever.
+          fetchedCount: raw.length ? fetchedCount : result.total,
+        };
 
         if (canUseCache && targetPage === 1) {
           newsCache.set(NEWS_CACHE_KEY, next);
@@ -86,10 +130,10 @@ export function useNews() {
 
         stateRef.current = next;
         setState(next);
-        setTotal(result.total);
         pageRef.current = targetPage;
       } catch (err: unknown) {
-        if (newsCache.has(NEWS_CACHE_KEY) && targetPage === 1) {
+        if (!isCurrent()) return;
+        if (canUseCache && newsCache.has(NEWS_CACHE_KEY) && targetPage === 1) {
           const cached = newsCache.get(NEWS_CACHE_KEY)!;
           stateRef.current = cached;
           setState(cached);
@@ -98,19 +142,35 @@ export function useNews() {
           setError(err instanceof Error ? err.message : "Failed to load news.");
         }
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
-        setRefreshing(false);
+        if (isCurrent()) {
+          setLoading(false);
+          setLoadingMore(false);
+          setRefreshing(false);
+        }
       }
     },
     [preferences.selectedCategory, searchTerm],
   );
 
-  useEffect(() => {
-    loadNewsPreferences()
-      .then((saved) => setPreferences(saved))
-      .finally(() => setPrefsReady(true));
+  const reloadPreferences = useCallback(async () => {
+    try {
+      const saved = await loadNewsPreferences();
+      if (mountedRef.current) {
+        preferencesRef.current = saved;
+        setPreferences(saved);
+      }
+    } catch {
+      // A storage read failure should not prevent reading published news.
+    } finally {
+      if (mountedRef.current) setPrefsReady(true);
+    }
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reloadPreferences();
+    }, [reloadPreferences]),
+  );
 
   useEffect(() => {
     if (!prefsReady) return;
@@ -122,14 +182,21 @@ export function useNews() {
 
     const channel = supabase
       .channel("mobile_news_feed")
-      .on("postgres_changes", { event: "*", schema: "public", table: "news_articles" }, () => {
-        fetchPage(1, false);
-      })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "news_articles" },
+        () => {
+          fetchPage(1, false);
+        },
+      )
       .subscribe();
 
-    const interval = setInterval(() => {
-      fetchPage(1, false);
-    }, 5 * 60 * 1000);
+    const interval = setInterval(
+      () => {
+        fetchPage(1, false);
+      },
+      5 * 60 * 1000,
+    );
 
     return () => {
       clearInterval(interval);
@@ -144,24 +211,42 @@ export function useNews() {
   }, [fetchPage]);
 
   const loadMore = useCallback(async () => {
-    if (loading || loadingMore || stateRef.current.articles.length >= total) return;
-    await fetchPage(pageRef.current + 1, false);
-  }, [fetchPage, loading, loadingMore, total]);
+    if (
+      loading ||
+      loadingMore ||
+      morePending.current ||
+      stateRef.current.fetchedCount >= stateRef.current.total
+    )
+      return;
+    morePending.current = true;
+    try {
+      await fetchPage(pageRef.current + 1, false);
+    } finally {
+      morePending.current = false;
+    }
+  }, [fetchPage, loading, loadingMore]);
 
   const setCategory = useCallback((category: string) => {
-    setPreferences((current) => {
-      const next = { ...current, selectedCategory: category };
-      saveNewsPreferences(next).catch(() => undefined);
-      return next;
-    });
+    const next = { ...preferencesRef.current, selectedCategory: category };
+    preferencesRef.current = next;
+    setPreferences(next);
+    saveNewsPreferences(next).catch(() => undefined);
   }, []);
 
-  const toggleBookmark = useCallback((slug: string) => {
-    setPreferences((current) => {
-      const next = toggleBookmarkedSlug(current, slug);
-      saveNewsPreferences(next).catch(() => undefined);
-      return next;
-    });
+  const toggleBookmark = useCallback(async (slug: string) => {
+    const previous = preferencesRef.current;
+    const next = toggleBookmarkedSlug(previous, slug);
+    preferencesRef.current = next;
+    setPreferences(next);
+    try {
+      await saveNewsPreferences(next);
+    } catch (error) {
+      if (mountedRef.current && preferencesRef.current === next) {
+        preferencesRef.current = previous;
+        setPreferences(previous);
+      }
+      throw error;
+    }
   }, []);
 
   return useMemo(
@@ -172,13 +257,14 @@ export function useNews() {
       loadingMore,
       error,
       refreshing,
-      hasMore: state.articles.length < total,
+      hasMore: state.fetchedCount < state.total,
       selectedCategory: preferences.selectedCategory,
       bookmarkedSlugs: preferences.bookmarkedSlugs,
       searchTerm,
       setSearchTerm,
       setCategory,
       toggleBookmark,
+      reloadPreferences,
       refresh,
       loadMore,
     }),
@@ -189,15 +275,14 @@ export function useNews() {
       loadingMore,
       error,
       refreshing,
-      total,
       preferences.selectedCategory,
       preferences.bookmarkedSlugs,
       searchTerm,
       setCategory,
       toggleBookmark,
+      reloadPreferences,
       refresh,
       loadMore,
     ],
   );
 }
-

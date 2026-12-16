@@ -15,6 +15,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(() => ({ slug: "daily-headline" })),
 }));
 
+jest.mock("@/components/news/NewsStatusBar", () => ({
+  NewsStatusBar: () => null,
+}));
+
 jest.mock("@/lib/news/queries", () => ({
   fetchPublishedArticleBySlug: jest.fn(),
 }));
@@ -54,6 +58,8 @@ describe("News detail", () => {
       published_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       audio_preview_url: null,
+      youtube_url: null,
+      external_url: null,
     });
 
     const share = jest
@@ -61,8 +67,8 @@ describe("News detail", () => {
       .mockResolvedValue({ action: Share.sharedAction });
     render(<NewsDetailScreen />);
 
-    await waitFor(() =>
-      expect(screen.getByText("Daily Headline")).toBeTruthy(),
+    await waitFor(
+      () => expect(screen.getByText("Daily Headline")).toBeTruthy(),
       { timeout: 5000 },
     );
     fireEvent.press(screen.getByText("Share"));

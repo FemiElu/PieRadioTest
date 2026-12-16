@@ -1,14 +1,15 @@
-import { useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Dimensions,
   FlatList,
-  Image,
   Pressable,
+  StyleSheet,
   Text,
   View,
-  ViewToken,
+  useWindowDimensions,
+  type ViewToken,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import { ArticleImage } from "@/components/news/ArticleImage";
 import type { NewsArticleCard } from "@/lib/news/types";
 
 interface NewsHeroProps {
@@ -16,95 +17,104 @@ interface NewsHeroProps {
   onPress: (slug: string) => void;
 }
 
-const { width } = Dimensions.get("window");
+function tierLabel(article: NewsArticleCard) {
+  if (article.tier === "breaking") return "Breaking";
+  if (article.tier === "trending") return "Trending";
+  if (article.tier === "audio") return "Music & audio";
+  if (article.tier === "sponsor") return "Sponsored";
+  return "Featured story";
+}
 
 export function NewsHero({ articles, onPress }: NewsHeroProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
-
-  const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: Array<ViewToken> }) => {
-      if (viewableItems.length > 0 && viewableItems[0].index !== null) {
-        setCurrentIndex(viewableItems[0].index);
-      }
-    },
-    []
+  const { width: screenWidth } = useWindowDimensions();
+  const [width, setWidth] = useState(
+    Math.min(720, Math.max(1, screenWidth - 40)),
   );
-
-  const viewConfig = useRef({ viewAreaCoveragePercentThreshold: 50 }).current;
-
-  if (articles.length === 0) return null;
-
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const list = useRef<FlatList<NewsArticleCard>>(null);
+  const viewabilityConfig = useRef({
+    viewAreaCoveragePercentThreshold: 50,
+  }).current;
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+      if (viewableItems[0]?.index != null)
+        setCurrentIndex(viewableItems[0].index);
+    },
+  ).current;
+  useEffect(() => {
+    setCurrentIndex(0);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [width, articles[0]?.id]);
+  if (!articles.length) return null;
   return (
-    <View className="mb-6">
+    <View
+      onLayout={(event) => {
+        if (event.nativeEvent.layout.width > 0)
+          setWidth(event.nativeEvent.layout.width);
+      }}
+      style={styles.container}
+    >
       <FlatList
-        ref={flatListRef}
+        ref={list}
+        horizontal
         data={articles}
         keyExtractor={(item) => item.id}
-        horizontal
         showsHorizontalScrollIndicator={false}
         pagingEnabled
         snapToInterval={width}
         decelerationRate="fast"
+        viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewConfig}
+        getItemLayout={(_, index) => ({
+          length: width,
+          offset: width * index,
+          index,
+        })}
         renderItem={({ item }) => (
           <Pressable
+            style={({ pressed }) => [{ width, opacity: pressed ? 0.88 : 1 }]}
             onPress={() => onPress(item.slug)}
-            className="w-full relative overflow-hidden bg-zinc-900"
-            style={{ width, aspectRatio: 4 / 5 }}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={`Read article: ${item.title}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Read article ${item.title}`}
           >
-            <Image
-              source={
-                item.cover_image_url && item.cover_image_url.startsWith("http")
-                  ? { uri: item.cover_image_url }
-                  : require("../../assets/popeyes_manchester_0001.jpg")
-              }
-              style={{ width: "100%", height: "100%", position: "absolute" }}
-              resizeMode="cover"
+            <ArticleImage
+              uri={item.cover_image_url}
+              alt={item.title}
+              variant="hero"
+              style={{ width, height: width / (16 / 10), borderRadius: 0 }}
             />
-            {/* Gradient Overlay for Text Readability */}
-            <LinearGradient
-              colors={["transparent", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.9)"]}
-              style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: "70%" }}
-            />
-
-            <View className="absolute bottom-10 left-5 right-5 flex flex-col gap-3">
-              <View className="flex-row items-center gap-2">
-                <View className="rounded-full bg-red-600 px-3 py-1">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-white">
-                    ● BREAKING
-                  </Text>
-                </View>
-                <View className="rounded-full bg-white/20 px-3 py-1">
-                  <Text className="text-[10px] font-bold uppercase tracking-widest text-white">
-                    {item.category || "NEWS"}
-                  </Text>
-                </View>
+            <View style={styles.copy}>
+              <View style={styles.labels}>
+                <Text style={styles.tier}>{tierLabel(item)}</Text>
+                {!!item.category && (
+                  <Text style={styles.category}>{item.category}</Text>
+                )}
               </View>
-
-              <Text className="text-2xl font-bold text-white leading-tight" numberOfLines={3}>
-                {item.title}
-              </Text>
-
-              <Text className="text-sm text-zinc-300" numberOfLines={2}>
-                {item.summary}
-              </Text>
+              <Text style={styles.title}>{item.title}</Text>
+              {!!item.summary && item.title.trim().length <= 110 && (
+                <Text style={styles.summary} numberOfLines={2}>
+                  {item.summary}
+                </Text>
+              )}
+              <View style={styles.readRow}>
+                <Text style={styles.read}>Read story</Text>
+                <Ionicons
+                  name="arrow-forward"
+                  color="#c8d0ff"
+                  size={18}
+                  accessible={false}
+                />
+              </View>
             </View>
           </Pressable>
         )}
       />
-
-      {/* Pagination Indicators */}
       {articles.length > 1 && (
-        <View className="absolute bottom-4 left-0 right-0 flex-row justify-center space-x-2">
-          {articles.map((_, i) => (
+        <View style={styles.indicators}>
+          {articles.map((article, index) => (
             <View
-              key={i}
-              className={`h-1.5 rounded-full ${i === currentIndex ? "w-8 bg-primary" : "w-2 bg-white/40"
-                }`}
+              key={article.id}
+              style={[styles.dot, index === currentIndex && styles.activeDot]}
             />
           ))}
         </View>
@@ -112,3 +122,64 @@ export function NewsHero({ articles, onPress }: NewsHeroProps) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 18,
+    overflow: "hidden",
+    backgroundColor: "#141827",
+    marginBottom: 28,
+  },
+  copy: { padding: 19, paddingBottom: 20 },
+  labels: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 10,
+  },
+  tier: {
+    color: "#fff",
+    backgroundColor: "#334aff",
+    fontSize: 10,
+    lineHeight: 16,
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    fontWeight: "800",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: "hidden",
+    borderRadius: 4,
+  },
+  category: {
+    color: "#c7cbd6",
+    fontSize: 10,
+    lineHeight: 16,
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    fontWeight: "700",
+  },
+  title: {
+    fontSize: 23,
+    lineHeight: 30,
+    fontWeight: "800",
+    color: "#fff",
+    letterSpacing: -0.45,
+  },
+  summary: { fontSize: 14, lineHeight: 21, color: "#c7cbd6", marginTop: 10 },
+  readRow: {
+    marginTop: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  read: { fontSize: 13, lineHeight: 19, fontWeight: "700", color: "#c8d0ff" },
+  indicators: {
+    paddingBottom: 14,
+    flexDirection: "row",
+    gap: 6,
+    justifyContent: "center",
+  },
+  dot: { height: 4, width: 5, borderRadius: 2, backgroundColor: "#656b7b" },
+  activeDot: { width: 22, backgroundColor: "#8e9bff" },
+});

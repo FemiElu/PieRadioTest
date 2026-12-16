@@ -9,7 +9,7 @@ import {
 const LIST_COLUMNS =
   "id,slug,title,summary,cover_image_url,author_name,tier,category,is_featured,published_at,created_at";
 const DETAIL_COLUMNS =
-  "id,slug,title,content,summary,cover_image_url,author_name,tier,category,is_featured,published_at,created_at,audio_preview_url";
+  "id,slug,title,content,summary,cover_image_url,author_name,tier,category,is_featured,published_at,created_at,audio_preview_url,youtube_url,external_url";
 
 export async function fetchPublishedNewsCardsPage({
   page = 1,
@@ -97,10 +97,12 @@ export async function fetchFeaturedArticle(): Promise<NewsArticleCard | null> {
     .maybeSingle();
 
   if (latestError) {
-    console.error("[news/queries] fetchFeaturedArticle error:", latestError.message);
+    console.error(
+      "[news/queries] fetchFeaturedArticle error:",
+      latestError.message,
+    );
     return null;
   }
 
   return latestData ? toNewsArticleCard(latestData) : null;
 }
-

@@ -1,28 +1,29 @@
-import { Pressable, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { ArticleImage } from "@/components/news/ArticleImage";
+import { NewsActions } from "@/components/news/NewsActions";
 import type { NewsArticleCard } from "@/lib/news/types";
 
 type NewsListItemProps = {
   article: NewsArticleCard;
   onPress: (slug: string) => void;
   isBookmarked: boolean;
-  onToggleBookmark: (slug: string) => void;
-  onShare: (article: NewsArticleCard) => void;
+  onToggleBookmark: (slug: string) => void | Promise<void>;
+  onShare: (article: NewsArticleCard) => void | Promise<void>;
 };
 
-function toRelativeDate(date: string | null): string {
-  if (!date) {
-    return "Recently";
-  }
-
-  const source = new Date(date).getTime();
-  const diffMs = Date.now() - source;
-  const hours = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60)));
-
-  if (hours < 24) {
-    return `${hours}h ago`;
-  }
-
-  return `${Math.floor(hours / 24)}d ago`;
+function formatDate(value: string | null) {
+  if (!value || Number.isNaN(new Date(value).getTime())) return "Recently";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export function NewsListItem({
@@ -32,34 +33,92 @@ export function NewsListItem({
   onToggleBookmark,
   onShare,
 }: NewsListItemProps) {
+  const { width } = useWindowDimensions();
+  const thumbnailSize = width < 360 ? 88 : 96;
+  const openArticle = () => onPress(article.slug);
   return (
-    <Pressable
-      className="mb-3 rounded-xl border border-border bg-card p-4"
-      onPress={() => onPress(article.slug)}
-      accessibilityRole="button"
-      accessibilityLabel={`Open article ${article.title}`}
-    >
-      <Text className="text-base font-semibold text-card-foreground">{article.title}</Text>
-      {article.summary ? (
-        <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={2}>
-          {article.summary}
-        </Text>
-      ) : null}
-      <View className="mt-2 flex-row items-center justify-between">
-        <Text className="text-xs text-muted-foreground">{article.category ?? "News"}</Text>
-        <Text className="text-xs text-muted-foreground">
-          {toRelativeDate(article.published_at ?? article.created_at)}
-        </Text>
-      </View>
-      <View className="mt-2 flex-row gap-3">
-        <Pressable onPress={() => onShare(article)} accessibilityRole="button">
-          <Text className="text-xs font-semibold text-primary">Share</Text>
+    <View style={styles.row}>
+      <Pressable
+        onPress={openArticle}
+        accessible={false}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <ArticleImage
+          uri={article.cover_image_url}
+          alt={article.title}
+          variant="thumbnail"
+          style={{ width: thumbnailSize, height: thumbnailSize }}
+        />
+      </Pressable>
+      <View style={styles.copy}>
+        <Pressable
+          onPress={openArticle}
+          accessibilityRole="button"
+          accessibilityLabel={`Open article ${article.title}`}
+          style={({ pressed }) => [
+            styles.headlineTarget,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={styles.category}>{article.category || "News"}</Text>
+          <Text style={styles.headline} numberOfLines={2}>
+            {article.title}
+          </Text>
         </Pressable>
-        <Pressable onPress={() => onToggleBookmark(article.slug)} accessibilityRole="button">
-          <Text className="text-xs font-semibold text-primary">{isBookmarked ? "Saved" : "Save"}</Text>
-        </Pressable>
+        <View style={styles.meta}>
+          <Text style={styles.date}>
+            {formatDate(article.published_at ?? article.created_at)}
+          </Text>
+          <NewsActions
+            title={article.title}
+            isBookmarked={isBookmarked}
+            compact
+            onShare={() => onShare(article)}
+            onSave={() => onToggleBookmark(article.slug)}
+          />
+        </View>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    gap: 16,
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "#e5e7ed",
+  },
+  copy: { flex: 1, minWidth: 0 },
+  headlineTarget: { minHeight: 44 },
+  category: {
+    color: "#334aff",
+    fontSize: 10,
+    lineHeight: 15,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    fontWeight: "800",
+    marginBottom: 5,
+  },
+  headline: {
+    color: "#141827",
+    fontSize: 16,
+    lineHeight: 23,
+    fontWeight: "700",
+  },
+  meta: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    marginTop: 2,
+  },
+  date: {
+    fontSize: 11,
+    lineHeight: 17,
+    color: "#5d6476",
+    flexGrow: 1,
+    paddingRight: 4,
+  },
+  pressed: { opacity: 0.65 },
+});

@@ -10,7 +10,8 @@ export type NewsTier =
   | "sponsor";
 export type NewsStatus = "draft" | "published" | "archived";
 
-export type NewsArticleRow = Database["public"]["Tables"]["news_articles"]["Row"];
+export type NewsArticleRow =
+  Database["public"]["Tables"]["news_articles"]["Row"];
 
 export interface NewsArticleCard {
   id: string;
@@ -29,6 +30,8 @@ export interface NewsArticleCard {
 export interface NewsArticleDetail extends NewsArticleCard {
   content: string;
   audio_preview_url: string | null;
+  youtube_url: string | null;
+  external_url: string | null;
 }
 
 export function toNewsArticleCard(row: NewsArticleCard): NewsArticleCard {
@@ -52,6 +55,7 @@ export function toNewsArticleDetail(row: NewsArticleDetail): NewsArticleDetail {
     ...toNewsArticleCard(row),
     content: row.content,
     audio_preview_url: row.audio_preview_url,
+    youtube_url: row.youtube_url ?? null,
+    external_url: row.external_url ?? null,
   };
 }
-
