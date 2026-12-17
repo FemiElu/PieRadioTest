@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, ActivityIndicator, Image, Dimensions, ScrollView, StyleSheet, Linking } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, Image, ScrollView, Linking } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobileAudio } from "../../context/mobile-audio-context";
 import { useSchedule } from "../../hooks/useSchedule";
@@ -11,14 +11,18 @@ import { HomeFeaturedCard } from "../../components/HomeFeaturedCard";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
 import { RequestSongModal } from "../../components/RequestSongModal";
-
-const { width } = Dimensions.get('window');
+import { useFeaturedArticle } from "../../hooks/useFeaturedArticle";
+import { useBroadcastTrack } from "../../hooks/useBroadcastTrack";
+import { selectHomeNowPlaying } from "../../lib/home-now-playing";
 
 export default function HomeScreen() {
-    const { isPlaying, isLoading: audioLoading, togglePlay, currentTrack, isLiveStream, switchToLive } = useMobileAudio();
-    const { currentShow, loading: showLoading } = useCurrentShow();
+    const { isPlaying, isLoading: audioLoading, hasError, togglePlay, currentTrack, isLiveStream, liveRequested, switchToLive } = useMobileAudio();
+    const { currentShow } = useCurrentShow();
+    const listeningLive = isLiveStream && liveRequested && !hasError;
+    const broadcastTrack = useBroadcastTrack(listeningLive);
     const { recentlyPlayed, loading: recentLoading } = useRecentlyPlayed();
     const { spotlight } = useSpotlight();
+    const { featured: featuredArticle } = useFeaturedArticle();
     const router = useRouter();
 
     // Get today's schedule for "Coming Up Next"
@@ -38,20 +42,9 @@ export default function HomeScreen() {
             .slice(0, 3);
     }, [schedule]);
 
-    // Format Title Case helper (simplified)
-    const toTitleCase = (str: string) => {
-        return str.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-    };
-
-    const displayTitle = currentTrack?.title && currentTrack.title !== "Pie Radio Live"
-        ? toTitleCase(currentTrack.title)
-        : currentShow?.title || "Pie Radio Live";
-
-    const displayArtist = currentTrack?.artist && currentTrack.artist !== "The Number One Station"
-        ? toTitleCase(currentTrack.artist)
-        : currentShow?.presenter_name || "The Number One Station";
-
-    const heroImage = currentTrack?.artwork || currentShow?.image_url || null;
+    const { title: displayTitle, artist: displayArtist, artwork: heroImage, label } = selectHomeNowPlaying({
+        isLiveStream, liveRequested, hasError, currentTrack, broadcastTrack, currentShow,
+    });
 
     const handleSpotlightPress = () => {
         if (!spotlight?.link_url) return;
@@ -90,10 +83,8 @@ export default function HomeScreen() {
                         <View className="flex-row items-center mb-6">
                             <View className="flex-row items-center bg-primary/20 px-3 py-1 rounded-full border border-primary/30">
                                 <View className="w-1.5 h-1.5 rounded-full bg-primary mr-2" />
-                                <Text className="text-white text-[10px] font-bold uppercase tracking-wider">Live Now</Text>
+                                <Text className="text-white text-[10px] font-bold uppercase tracking-wider">{label}</Text>
                             </View>
-                            <View className="h-[1px] w-6 bg-white/20 mx-2" />
-                            <Text className="text-primary text-[10px] font-black uppercase tracking-widest">Now Playing</Text>
                         </View>
 
                         {/* Mini Artwork & Track Info Card */}
@@ -140,14 +131,14 @@ export default function HomeScreen() {
                                 ) : (
                                     <>
                                         <Ionicons
-                                            name={(isLiveStream && isPlaying) ? "pause" : "radio"}
+                                            name={listeningLive ? "pause" : "radio"}
                                             size={20}
                                             color="white"
                                             style={{ marginRight: 8 }}
                                         />
                                         <Text className="text-white font-bold text-base">
                                             {isLiveStream
-                                                ? (isPlaying ? "Pause Live" : "Listen Live")
+                                                ? (listeningLive ? "Pause Live" : "Listen Live")
                                                 : "Return to Live"}
                                         </Text>
                                     </>
@@ -172,19 +163,28 @@ export default function HomeScreen() {
                     <View>
                         <View className="flex-row justify-between items-end mb-6">
                             <View>
-                                <Text className="text-zinc-900 text-2xl font-bold">Latest from Pie</Text>
+                                <Text className="text-zinc-900 text-2xl font-bold">Latest from Pie Radio</Text>
                                 <Text className="text-zinc-500 text-sm mt-1">Freshest music and urban news</Text>
                             </View>
                         </View>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-2">
-                            <HomeFeaturedCard
-                                title="Pie Radio x Popeyes"
-                                subtitle="Partnership"
-                                description="The ultimate combo: crispy chicken meets the freshest beats."
-                                imageSource={require("../../assets/popeye-3.jpeg")}
-                                onPress={() => router.push('/popeyesuk')}
-                                badge="Featured"
-                            />
+                            {featuredArticle ? (
+                                <HomeFeaturedCard
+                                    title={featuredArticle.title}
+                                    subtitle={featuredArticle.category || "Featured"}
+                                    description={featuredArticle.summary || ""}
+                                    imageSource={featuredArticle.cover_image_url ? featuredArticle.cover_image_url : require("../../assets/abstract-avatar.png")}
+                                    onPress={() => router.push(`/news/${featuredArticle.slug}` as any)}
+                                    badge="Featured"
+                                />
+                            ) : (
+                                <HomeFeaturedCard
+                                    title="No featured news yet"
+                                    subtitle="Latest from Pie Radio"
+                                    description="Publish an article in admin/news and mark it as featured to show it here."
+                                    imageSource={require("../../assets/abstract-avatar.png")}
+                                />
+                            )}
                             {/* Artist Spotlight — interactive when content is ready */}
                             <HomeFeaturedCard
                                 title={spotlight?.title || "Artist Spotlight"}

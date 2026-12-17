@@ -625,7 +625,10 @@ export type Database = {
           category: string | null;
           status: 'draft' | 'published' | 'archived';
           is_breaking: boolean;
+          is_featured: boolean;
           audio_preview_url: string | null;
+          youtube_url: string | null;
+          external_url: string | null;
           audio_moments: AudioMomentJson[] | null;
           likes_count: number;
           comments_count: number;
@@ -647,7 +650,10 @@ export type Database = {
           category?: string | null;
           status?: 'draft' | 'published' | 'archived';
           is_breaking?: boolean;
+          is_featured?: boolean;
           audio_preview_url?: string | null;
+          youtube_url?: string | null;
+          external_url?: string | null;
           audio_moments?: AudioMomentJson[] | null;
           likes_count?: number;
           comments_count?: number;
@@ -669,7 +675,10 @@ export type Database = {
           category?: string | null;
           status?: 'draft' | 'published' | 'archived';
           is_breaking?: boolean;
+          is_featured?: boolean;
           audio_preview_url?: string | null;
+          youtube_url?: string | null;
+          external_url?: string | null;
           audio_moments?: AudioMomentJson[] | null;
           likes_count?: number;
           comments_count?: number;

@@ -1,0 +1,128 @@
+--- a/android/src/main/java/expo/modules/av/player/SimpleExoPlayerData.java
++++ b/android/src/main/java/expo/modules/av/player/SimpleExoPlayerData.java
+@@ -19,6 +19,8 @@
+ import com.google.android.exoplayer2.PlaybackParameters;
+ import com.google.android.exoplayer2.Player;
+ import com.google.android.exoplayer2.SimpleExoPlayer;
++import com.google.android.exoplayer2.metadata.Metadata;
++import com.google.android.exoplayer2.metadata.icy.IcyInfo;
+ import com.google.android.exoplayer2.source.LoadEventInfo;
+ import com.google.android.exoplayer2.source.MediaLoadData;
+ import com.google.android.exoplayer2.source.MediaSource;
+@@ -62,6 +64,8 @@
+   private boolean mIsLooping = false;
+   private boolean mIsLoading = true;
+   private final Context mReactContext;
++  @Nullable
++  private volatile String mRadioStreamTitle;
+ 
+   SimpleExoPlayerData(final AVManagerInterface avModule, final Context context, final Uri uri, final String overridingExtension, final Map<String, Object> requestHeaders) {
+     super(avModule, uri, requestHeaders);
+@@ -217,6 +221,9 @@
+       mIsLoading || mSimpleExoPlayer.getPlaybackState() == Player.STATE_BUFFERING);
+ 
+     map.putBoolean(STATUS_IS_LOOPING_KEY_PATH, mIsLooping);
++    if (mRadioStreamTitle != null) {
++      map.putString("radioStreamTitle", mRadioStreamTitle);
++    }
+   }
+ 
+   // Video specific stuff
+@@ -305,6 +312,18 @@
+       }
+     }
+     mLastPlaybackState = playbackState;
++  }
++
++  @Override
++  public void onMetadata(Metadata metadata) {
++    for (int i = 0; i < metadata.length(); i++) {
++      if (metadata.get(i) instanceof IcyInfo) {
++        final String title = ((IcyInfo) metadata.get(i)).title;
++        mRadioStreamTitle = title == null ? "" : title;
++        callStatusUpdateListener();
++        return;
++      }
++    }
+   }
+ 
+   @Override
+--- a/ios/EXAV/EXAVPlayerData.m
++++ b/ios/EXAV/EXAVPlayerData.m
+@@ -446,6 +446,24 @@
+   NSNumber *positionMillis = [self _getRoundedMillisFromCMTime:[_player currentTime]];
+   positionMillis = [self _getClippedValueForValue:positionMillis withMin:@(0) withMax:durationMillis];
+   return positionMillis.doubleValue / 1000.0;
++}
++
++- (NSString *)_timedTrackTitleForItem:(AVPlayerItem *)playerItem
++{
++  NSString *commonTitle = nil;
++  for (AVMetadataItem *item in playerItem.timedMetadata) {
++    NSString *title = item.stringValue;
++    if (title == nil) {
++      continue;
++    }
++    if ([item.identifier isEqualToString:AVMetadataIdentifierIcyMetadataStreamTitle]) {
++      return title;
++    }
++    if ([item.commonKey isEqual:AVMetadataCommonKeyTitle]) {
++      commonTitle = title;
++    }
++  }
++  return commonTitle;
+ }
+ 
+ - (NSDictionary *)getStatus
+@@ -524,6 +542,7 @@
+   mutableStatus[EXAVPlayerDataStatusPlayableDurationMillisKeyPath] = playableDurationMillis;
+   mutableStatus[EXAVPlayerDataStatusDurationMillisKeyPath] = durationMillis;
+   mutableStatus[EXAVPlayerDataStatusPositionMillisKeyPath] = positionMillis;
++  mutableStatus[@"radioStreamTitle"] = [self _timedTrackTitleForItem:currentItem];
+   
+   return mutableStatus;
+ }
+@@ -878,17 +897,12 @@
+           [strongSelf _callStatusUpdateCallback];
+         } else if ([keyPath isEqualToString:EXAVPlayerDataObserverPlaybackBufferEmptyKeyPath]) {
+           [strongSelf _callStatusUpdateCallback];
+-        } else if ([keyPath isEqualToString:EXAVPlayerDataObserverMetadataKeyPath] && strongSelf.metadataUpdateCallback) {
+-          NSArray<AVMetadataItem *> *timedMetadata = strongSelf.player.currentItem.timedMetadata;
+-          NSMutableDictionary *metadata = [@{} mutableCopy];
+-          for (AVMetadataItem *item in timedMetadata) {
+-            if ([item.commonKey isEqual:AVMetadataCommonKeyTitle]) {
+-              NSString *title = item.stringValue;
+-              [metadata setObject:title forKey:@"title"];
+-              break;
+-            }
++        } else if ([keyPath isEqualToString:EXAVPlayerDataObserverMetadataKeyPath]) {
++          if (strongSelf.metadataUpdateCallback) {
++            NSString *title = [strongSelf _timedTrackTitleForItem:strongSelf.player.currentItem];
++            strongSelf.metadataUpdateCallback(title == nil ? @{} : @{@"title": title});
+           }
+-          strongSelf.metadataUpdateCallback(metadata);
++          [strongSelf _callStatusUpdateCallback];
+         }
+       }
+     }
+--- a/ios/EXAV.podspec
++++ b/ios/EXAV.podspec
+@@ -27,13 +27,9 @@
+     "CLANG_CXX_LANGUAGE_STANDARD" => "c++20"
+   }
+ 
+-  if !$ExpoUseSources&.include?(package['name']) && ENV['EXPO_USE_SOURCE'].to_i == 0 && File.exist?("#{s.name}.xcframework") && Gem::Version.new(Pod::VERSION) >= Gem::Version.new('1.10.0')
+-    s.source_files = "#{s.name}/**/*.h"
+-    s.vendored_frameworks = "#{s.name}.xcframework"
+-  else
+-    s.source_files = "#{s.name}/**/*.{h,m,mm,swift}"
+-    s.tvos.exclude_files = "#{s.name}/**/EXAudioRecordingPermissionRequester.{h,m}",
+-                           "#{s.name}/**/EXAV.m"
+-    s.ios.exclude_files  = "#{s.name}/**/EXAVTV.m"
+-  end
++  # Compile the patched radio metadata bridge, even if an XCFramework is available.
++  s.source_files = "#{s.name}/**/*.{h,m,mm,swift}"
++  s.tvos.exclude_files = "#{s.name}/**/EXAudioRecordingPermissionRequester.{h,m}",
++                         "#{s.name}/**/EXAV.m"
++  s.ios.exclude_files  = "#{s.name}/**/EXAVTV.m"
+ end

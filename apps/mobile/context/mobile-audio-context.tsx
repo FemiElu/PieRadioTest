@@ -1,10 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
-import { Audio, InterruptionModeIOS, InterruptionModeAndroid } from "expo-av";
-import { supabase } from "../lib/supabase";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Audio, InterruptionModeIOS, InterruptionModeAndroid, type AVPlaybackStatus } from "expo-av";
+import { parseStreamTitle, type StreamTrack } from "../lib/radio-track";
 
-interface Track {
-    title: string;
-    artist: string;
+interface Track extends StreamTrack {
     artwork?: string;
 }
 
@@ -15,6 +13,7 @@ interface MobileAudioContextType {
     errorMessage: string;
     currentTrack: Track | null;
     isLiveStream: boolean;
+    liveRequested: boolean;
     clipUrl: string | null;
     togglePlay: () => Promise<void>;
     playClip: (url: string, title: string, artist: string, artwork?: string) => Promise<void>;
@@ -22,288 +21,207 @@ interface MobileAudioContextType {
     retry: () => Promise<void>;
 }
 
-const MobileAudioContext = createContext<MobileAudioContextType | undefined>(undefined);
+type Source = { kind: "live" } | { kind: "clip"; url: string; track: Track };
 
+interface Playback {
+    source: Source;
+    sound: Audio.Sound;
+    attempt: number;
+    starting: boolean;
+    ready: boolean;
+    failed: boolean;
+    wantsClipPlayback: boolean;
+}
+
+const MobileAudioContext = createContext<MobileAudioContextType | undefined>(undefined);
 const STREAM_URL = "https://stream.aiir.com/dnjp99nozxavv";
+const LIVE: Source = { kind: "live" };
+const MAX_RETRIES = 3;
+
+async function unload(playback: Playback | null) {
+    if (!playback) return;
+    playback.sound.setOnPlaybackStatusUpdate(null);
+    await playback.sound.unloadAsync().catch(() => undefined);
+}
 
 export function MobileAudioProvider({ children }: { children: React.ReactNode }) {
-    const [sound, setSound] = useState<Audio.Sound | null>(null);
+    const [source, setSource] = useState<Source>(LIVE);
+    const [liveRequested, setLiveRequested] = useState(false);
+    const [streamTitle, setStreamTitle] = useState<string | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
-    const [hasError, setHasError] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
-    const [currentTrack, setCurrentTrack] = useState<Track | null>({
-        title: "Pie Radio Live",
-        artist: "The Number One Station",
-        artwork: undefined
-    });
-    const [isLiveStream, setIsLiveStream] = useState(true);
-    const [clipUrl, setClipUrl] = useState<string | null>(null);
 
-    const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const retryCountRef = useRef(0);
-    const MAX_RETRIES = 3;
+    const selectedSource = useRef<Source>(LIVE);
+    const activePlayback = useRef<Playback | null>(null);
+    const operations = useRef(Promise.resolve());
+    const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const liveTrack = useMemo(() => parseStreamTitle(streamTitle), [streamTitle]);
 
     useEffect(() => {
-        // Configure Audio Mode for Background Playback
-        const configureAudio = async () => {
-            try {
-                await Audio.setAudioModeAsync({
-                    allowsRecordingIOS: false,
-                    staysActiveInBackground: true,
-                    playsInSilentModeIOS: true,
-                    shouldDuckAndroid: true,
-                    playThroughEarpieceAndroid: false,
-                    interruptionModeIOS: InterruptionModeIOS.DoNotMix,
-                    interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
-                });
-            } catch (e) {
-                console.warn("Error configuring audio mode", e);
-            }
+        void Audio.setAudioModeAsync({
+            allowsRecordingIOS: false,
+            staysActiveInBackground: true,
+            playsInSilentModeIOS: true,
+            shouldDuckAndroid: true,
+            playThroughEarpieceAndroid: false,
+            interruptionModeIOS: InterruptionModeIOS.DoNotMix,
+            interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+        }).catch(error => console.warn("Error configuring audio mode", error));
+
+        return () => {
+            clearTimeout(retryTimer.current);
+            const previous = activePlayback.current;
+            activePlayback.current = null;
+            void operations.current.then(() => unload(previous));
         };
-        configureAudio();
     }, []);
 
-    // Realtime Metadata
-    useEffect(() => {
-        if (!isLiveStream) return;
+    function queue(operation: () => Promise<void>) {
+        const next = operations.current.then(operation);
+        operations.current = next.catch(() => undefined);
+        return next;
+    }
 
-        const fetchInitial = async () => {
-            const { data } = await supabase.from('station_metadata').select('*').eq('id', 1 as any).single();
-            if (data && isLiveStream) {
-                const metadata = data as any;
-                setCurrentTrack({
-                    title: metadata.title || "Pie Radio Live",
-                    artist: metadata.artist || "The Number One Station",
-                    artwork: metadata.cover_url || undefined
-                });
-            }
-        };
+    function fail(playback: Playback, message: string) {
+        if (activePlayback.current !== playback || playback.failed) return;
 
-        fetchInitial();
+        playback.failed = true;
+        setIsPlaying(false);
+        setIsLoading(false);
+        setStreamTitle(null);
 
-        const channel = supabase
-            .channel('station_metadata_updates')
-            .on(
-                'postgres_changes',
-                {
-                    event: 'UPDATE',
-                    schema: 'public',
-                    table: 'station_metadata',
-                    filter: 'id=eq.1'
-                },
-                (payload) => {
-                    if (!isLiveStream) return;
-                    const newData = payload.new as any;
-                    setCurrentTrack({
-                        title: newData.title || "Pie Radio Live",
-                        artist: newData.artist || "The Number One Station",
-                        artwork: newData.cover_url || undefined
-                    });
-                }
-            )
-            .subscribe();
-
-        return () => {
-            supabase.removeChannel(channel);
-        };
-    }, [isLiveStream]); 
-
-    const initAudio = async (attempt = 1) => {
-        setIsLoading(true);
-        setHasError(false);
-        setErrorMessage("");
-
-        try {
-            if (sound) {
-                await sound.unloadAsync();
-                setSound(null);
-            }
-
-            const { sound: newSound } = await Audio.Sound.createAsync(
-                { uri: STREAM_URL },
-                { shouldPlay: true }
-            );
-            
-            setSound(newSound);
-            setIsPlaying(true);
-            retryCountRef.current = 0; // reset on success
-
-            newSound.setOnPlaybackStatusUpdate((status) => {
-                if (status.isLoaded) {
-                    setIsPlaying(status.isPlaying);
-                    // If live stream finishes unexpectedly, it's often a network interrupt
-                    if (status.didJustFinish) {
-                        setIsPlaying(false);
-                        scheduleReconnect();
-                    }
-                } else {
-                    if (status.error) {
-                        setHasError(true);
-                        setErrorMessage("Playback dropped. Trying to reconnect...");
-                        scheduleReconnect();
-                    }
-                }
-            });
-
-        } catch (error: any) {
-            setHasError(true);
-            setIsPlaying(false);
-            
-            if (attempt <= MAX_RETRIES) {
-                setErrorMessage(`Connection failed. Retrying... (${attempt}/${MAX_RETRIES})`);
-                scheduleReconnect(attempt);
-            } else {
-                setErrorMessage(error.message || "Unable to connect to the live stream.");
-            }
-        } finally {
-            setIsLoading(false);
+        const nextAttempt = playback.ready ? 1 : playback.attempt + 1;
+        if (playback.source.kind === "live" && nextAttempt <= MAX_RETRIES) {
+            setErrorMessage(`Connecting to the live stream… (retry ${nextAttempt}/${MAX_RETRIES})`);
+            retryTimer.current = setTimeout(() => {
+                if (activePlayback.current === playback) void startPlayback(playback.source, nextAttempt);
+            }, 2 ** nextAttempt * 1000);
+        } else {
+            setErrorMessage(message);
         }
-    };
+    }
 
-    const initClip = async (url: string) => {
-        setIsLoading(true);
-        setHasError(false);
-        setErrorMessage("");
+    function onStatus(playback: Playback, status: AVPlaybackStatus) {
+        if (activePlayback.current !== playback || playback.failed) return;
 
-        try {
-            if (sound) {
-                await sound.unloadAsync();
-                setSound(null);
-            }
-
-            const { sound: newSound } = await Audio.Sound.createAsync(
-                { uri: url },
-                { shouldPlay: true }
-            );
-
-            setSound(newSound);
-            setIsPlaying(true);
-
-            newSound.setOnPlaybackStatusUpdate((status) => {
-                if (status.isLoaded) {
-                    setIsPlaying(status.isPlaying);
-                    if (status.didJustFinish) {
-                        setIsPlaying(false);
-                    }
-                } else if (status.error) {
-                    setHasError(true);
-                    setErrorMessage("Playback error. Please try again.");
-                }
-            });
-
-        } catch (error: any) {
-            setHasError(true);
-            setIsPlaying(false);
-            setErrorMessage(error.message || "Unable to play audio.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const scheduleReconnect = (attempt = retryCountRef.current + 1) => {
-        if (attempt > MAX_RETRIES) {
-            setErrorMessage("Stream disconnected. Please try playing again.");
+        if (!status.isLoaded) {
+            if (status.error) fail(playback, status.error);
             return;
         }
 
-        retryCountRef.current = attempt;
-        if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-        
-        // Exponential backoff: 2s, 4s, 8s
-        const backoffMs = Math.pow(2, attempt) * 1000;
-        
-        retryTimeoutRef.current = setTimeout(() => {
-            initAudio(attempt + 1);
-        }, backoffMs);
-    };
-
-    const togglePlay = async () => {
-        if (isLoading) return;
-
-        if (hasError) {
-            if (isLiveStream) {
-                retryCountRef.current = 0;
-                if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-                await initAudio(1);
-            } else if (clipUrl) {
-                await initClip(clipUrl);
+        const isLive = playback.source.kind === "live";
+        if (status.didJustFinish) {
+            if (isLive) fail(playback, "The live stream disconnected. Try listening again.");
+            else {
+                playback.wantsClipPlayback = false;
+                setIsPlaying(false);
             }
             return;
         }
 
-        try {
-            if (sound) {
-                if (isPlaying) {
-                    await sound.pauseAsync();
-                    setIsPlaying(false);
-                } else {
-                    await sound.playAsync();
-                    setIsPlaying(true);
-                }
-            } else {
-                if (isLiveStream) {
-                    await initAudio(1);
-                } else if (clipUrl) {
-                    await initClip(clipUrl);
-                }
-            }
-        } catch (error) {
-            setHasError(true);
-            setErrorMessage("Playback failed. Please try again.");
-            setIsPlaying(false);
+        // Android can keep filling the buffer while the stream is audible.
+        if (status.isPlaying) playback.ready = true;
+        setIsPlaying(status.isPlaying);
+
+        if (isLive) {
+            // The native bridge puts the current ICY title on load and timed status updates.
+            const title = "radioStreamTitle" in status ? status.radioStreamTitle : null;
+            // Some native status updates omit metadata while the audio keeps playing.
+            // Keep the last usable title until a new title or playback reset arrives.
+            if (typeof title === "string" && parseStreamTitle(title)) setStreamTitle(title);
         }
-    };
+    }
 
-    const playClip = async (url: string, title: string, artist: string, artwork?: string) => {
-        setIsLiveStream(false);
-        setClipUrl(url);
-        setCurrentTrack({ title, artist, artwork });
-        
-        if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-        await initClip(url);
-    };
-
-    const switchToLive = async () => {
-        setIsLiveStream(true);
-        setClipUrl(null);
-        // Metadata will be updated by the useEffect
-        if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-        await initAudio(1);
-    };
-
-    const retry = async () => {
-        retryCountRef.current = 0;
-        if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-        if (isLiveStream) {
-            await initAudio(1);
-        } else if (clipUrl) {
-            await initClip(clipUrl);
-        }
-    };
-
-    useEffect(() => {
-        return () => {
-            if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current);
-            if (sound) {
-                sound.unloadAsync();
-            }
+    function startPlayback(target: Source, attempt = 0) {
+        clearTimeout(retryTimer.current);
+        const previous = activePlayback.current;
+        const playback: Playback = {
+            source: target,
+            sound: new Audio.Sound(),
+            attempt,
+            starting: true,
+            ready: false,
+            failed: false,
+            wantsClipPlayback: target.kind === "clip",
         };
-    }, [sound]);
+        activePlayback.current = playback;
+        selectedSource.current = target;
+        setSource(target);
+        setLiveRequested(target.kind === "live");
+        setStreamTitle(null);
+        setIsPlaying(false);
+        setIsLoading(true);
+        setErrorMessage("");
 
+        return queue(async () => {
+            await unload(previous);
+            if (activePlayback.current !== playback) return;
+
+            try {
+                playback.sound.setOnPlaybackStatusUpdate(status => onStatus(playback, status));
+                const uri = target.kind === "live" ? STREAM_URL : target.url;
+                const audioSource = target.kind === "live"
+                    ? { uri, headers: { "Icy-MetaData": "1" } }
+                    : { uri };
+                await playback.sound.loadAsync(audioSource, { shouldPlay: false });
+                if (activePlayback.current !== playback || playback.failed) return;
+                await playback.sound.playAsync();
+            } catch (error) {
+                fail(playback, error instanceof Error ? error.message : "Unable to play audio.");
+            } finally {
+                playback.starting = false;
+                if (activePlayback.current === playback) setIsLoading(false);
+            }
+        });
+    }
+
+    async function togglePlay() {
+        const target = selectedSource.current;
+        const playback = activePlayback.current;
+        if (playback?.starting && !playback.failed) return;
+        if (!playback || playback.failed) return startPlayback(target);
+
+        if (target.kind === "live") {
+            activePlayback.current = null;
+            setLiveRequested(false);
+            setStreamTitle(null);
+            setIsPlaying(false);
+            return queue(() => unload(playback));
+        }
+
+        const resume = !playback.wantsClipPlayback;
+        playback.wantsClipPlayback = resume;
+        return queue(async () => {
+            if (activePlayback.current !== playback || playback.failed) return;
+            try {
+                if (resume) await playback.sound.playAsync();
+                else await playback.sound.pauseAsync();
+            } catch (error) {
+                fail(playback, error instanceof Error ? error.message : "Playback failed. Please try again.");
+            }
+        });
+    }
+
+    function playClip(url: string, title: string, artist: string, artwork?: string) {
+        return startPlayback({ kind: "clip", url, track: { title, artist, artwork } });
+    }
+
+    const isLiveStream = source.kind === "live";
     return (
-        <MobileAudioContext.Provider value={{ 
-            isPlaying, 
-            isLoading, 
-            hasError, 
-            errorMessage, 
-            currentTrack, 
+        <MobileAudioContext.Provider value={{
+            isPlaying,
+            isLoading,
+            hasError: errorMessage !== "",
+            errorMessage,
+            currentTrack: source.kind === "clip" ? source.track : liveTrack,
             isLiveStream,
-            clipUrl,
-            togglePlay, 
-            playClip, 
-            switchToLive,
-            retry 
+            liveRequested,
+            clipUrl: source.kind === "clip" ? source.url : null,
+            togglePlay,
+            playClip,
+            switchToLive: () => startPlayback(LIVE),
+            retry: () => startPlayback(selectedSource.current),
         }}>
             {children}
         </MobileAudioContext.Provider>

@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { decode } from 'base64-arraybuffer';
 
 export default function EditProfileScreen() {
@@ -320,7 +320,7 @@ export default function EditProfileScreen() {
                 <TouchableOpacity 
                     onPress={handleSave} 
                     disabled={isLoading}
-                    className={`bg-primary w-full py-4 rounded-xl items-center mb-12 ${isLoading ? 'opacity-70' : ''}`}
+                    className={`bg-primary w-full py-4 rounded-xl items-center mb-6 ${isLoading ? 'opacity-70' : ''}`}
                 >
                     {isLoading ? (
                         <ActivityIndicator color="#ffffff" />
@@ -328,6 +328,20 @@ export default function EditProfileScreen() {
                         <Text className="text-primary-foreground font-bold text-lg">Save Changes</Text>
                     )}
                 </TouchableOpacity>
+
+                {/* Danger Zone */}
+                <View className="mb-12 p-4 border border-red-500/25 bg-red-500/5 rounded-xl">
+                    <Text className="text-red-600 text-lg font-bold mb-2">Danger Zone</Text>
+                    <Text className="text-muted-foreground text-sm mb-4">
+                        Permanently delete your Pie Radio account and all associated data. This action is irreversible.
+                    </Text>
+                    <TouchableOpacity
+                        onPress={() => router.push("/profile/delete-account")}
+                        className="bg-red-600/10 border border-red-600/20 py-3.5 rounded-xl items-center"
+                    >
+                        <Text className="text-red-600 font-bold text-sm">Delete Account</Text>
+                    </TouchableOpacity>
+                </View>
 
             </ScrollView>
         </SafeAreaView>

@@ -1,6 +1,7 @@
+import { completeAuthCallback } from "@/lib/auth/callback";
 /**
  * Mobile Authentication Context
- * 
+ *
  * Provides authentication state and methods for the mobile app.
  * Mirrors the web app's auth-context with mobile-specific adaptations.
  */
@@ -11,8 +12,9 @@ import { supabase } from '@/lib/supabase';
 import { Database } from '@packages/types';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { router } from 'expo-router';
+import * as AppleAuthentication from 'expo-apple-authentication';
 
 // Types
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -30,6 +32,7 @@ interface AuthContextType {
     signInWithEmail: (email: string, password: string) => Promise<void>;
     signUpWithEmail: (email: string, password: string, fullName?: string) => Promise<void>;
     signInWithGoogle: () => Promise<void>;
+    signInWithApple: () => Promise<void>;
     signOut: () => Promise<void>;
     resetPasswordForEmail: (email: string) => Promise<void>;
     updatePassword: (password: string) => Promise<void>;
@@ -51,7 +54,7 @@ WebBrowser.maybeCompleteAuthSession();
 
 /**
  * Authentication Provider Component
- * 
+ *
  * Wrap your app with this provider to enable authentication throughout.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -119,22 +122,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         initSession();
 
-        // 3. Handle deep links
-        const handleDeepLink = (url: string) => {
-            console.log('Mobile App Deep Link received:', url);
-            const parsed = Linking.parse(url);
-
-            // If the URL has an access token (from email link)
-            if (url.includes('access_token=') || url.includes('refresh_token=')) {
-                // Supabase handles the token extraction automatically when initialized 
-                // but we might need to refresh the session manually if it doesn't
-                supabase.auth.getSession().then(({ data: { session } }) => {
-                    if (session) {
-                        setSession(session);
-                        setUser(session.user);
-                        fetchProfile(session.user.id);
-                    }
-                });
+        const handleDeepLink = async (url: string) => {
+            try {
+                const destination = await completeAuthCallback(url);
+                if (destination) router.replace(destination);
+            } catch {
+                Alert.alert('Link Expired', 'This authentication link is invalid or has expired. Please try again.');
             }
         };
 
@@ -241,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const signInWithGoogle = async () => {
         try {
             // Get the redirect URL for deep linking
-            const redirectUrl = Linking.createURL('auth/callback');
+            const redirectUrl = Linking.createURL('auth/callback', { queryParams: { flow: 'login' } });
 
             const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
@@ -261,22 +254,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 );
 
                 if (result.type === 'success' && result.url) {
-                    // Extract the tokens from the URL
-                    const url = new URL(result.url);
-                    const accessToken = url.searchParams.get('access_token');
-                    const refreshToken = url.searchParams.get('refresh_token');
-
-                    if (accessToken && refreshToken) {
-                        await supabase.auth.setSession({
-                            access_token: accessToken,
-                            refresh_token: refreshToken,
-                        });
-                    }
+                    const destination = await completeAuthCallback(result.url);
+                    if (destination) router.replace(destination);
                 }
             }
         } catch (error) {
             console.error('Google sign in error:', error);
             Alert.alert('Login Failed', 'Unable to sign in with Google. Please try again.');
+            throw error;
+        }
+    };
+
+    /**
+     * Sign in with Apple natively
+     */
+    const signInWithApple = async () => {
+        try {
+            if (Platform.OS !== 'ios') {
+                throw new Error('Apple Sign In is only available on iOS');
+            }
+
+            const isAvailable = await AppleAuthentication.isAvailableAsync();
+            if (!isAvailable) {
+                throw new Error('Apple Sign In is not available on this device');
+            }
+
+            const credential = await AppleAuthentication.signInAsync({
+                requestedScopes: [
+                    AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+                    AppleAuthentication.AppleAuthenticationScope.EMAIL,
+                ],
+            });
+
+            // Sign in via Supabase native Apple flow
+            if (credential.identityToken) {
+                const { error } = await supabase.auth.signInWithIdToken({
+                    provider: 'apple',
+                    token: credential.identityToken,
+                });
+
+                if (error) {
+                    throw error;
+                }
+            } else {
+                throw new Error('No identityToken returned from Apple.');
+            }
+        } catch (error: any) {
+            // User cancellation (ERR_REQUEST_CANCELED) should not show an error alert
+            if (error.code === 'ERR_REQUEST_CANCELED') {
+                return;
+            }
+
+            console.error('Apple sign in error:', error);
+            Alert.alert('Login Failed', 'Unable to sign in with Apple. Please try again.');
             throw error;
         }
     };
@@ -307,7 +337,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(true);
         try {
             // Create a deep link for the auth callback
-            const redirectUrl = Linking.createURL('auth/callback');
+            const redirectUrl = Linking.createURL('auth/callback', { queryParams: { flow: 'recovery' } });
 
             const { error } = await supabase.auth.resetPasswordForEmail(
                 email.trim().toLowerCase(),
@@ -382,6 +412,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        signInWithApple,
         signOut,
         resetPasswordForEmail,
         updatePassword,
@@ -401,7 +432,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 /**
  * Hook to access authentication context
- * 
+ *
  * @throws Error if used outside of AuthProvider
  */
 export function useAuth(): AuthContextType {
@@ -416,7 +447,7 @@ export function useAuth(): AuthContextType {
 
 /**
  * Hook for role-based access control
- * 
+ *
  * @param requiredRole - Required role(s) for access
  * @returns Object with access status and role info
  */

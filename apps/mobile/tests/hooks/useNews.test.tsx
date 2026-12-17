@@ -1,12 +1,24 @@
 import { renderHook, waitFor, act } from "@testing-library/react-native";
 import { useNews, __resetNewsCacheForTests } from "@/hooks/useNews";
 import { fetchPublishedNewsCardsPage } from "@/lib/news/queries";
+import {
+  loadNewsPreferences,
+  saveNewsPreferences,
+} from "@/lib/news/preferences";
+
+jest.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) =>
+    require("react").useEffect(callback, [callback]),
+}));
 
 jest.mock("@/lib/news/queries", () => ({
   fetchPublishedNewsCardsPage: jest.fn(),
 }));
 jest.mock("@/lib/news/preferences", () => ({
-  loadNewsPreferences: jest.fn(async () => ({ selectedCategory: "all", bookmarkedSlugs: [] })),
+  loadNewsPreferences: jest.fn(async () => ({
+    selectedCategory: "all",
+    bookmarkedSlugs: [],
+  })),
   saveNewsPreferences: jest.fn(async () => undefined),
   toggleBookmarkedSlug: jest.fn((preferences, slug) => ({
     ...preferences,
@@ -30,7 +42,9 @@ jest.mock("@/lib/supabase", () => ({
   },
 }));
 
-const mockedFetch = fetchPublishedNewsCardsPage as jest.MockedFunction<typeof fetchPublishedNewsCardsPage>;
+const mockedFetch = fetchPublishedNewsCardsPage as jest.MockedFunction<
+  typeof fetchPublishedNewsCardsPage
+>;
 
 describe("useNews", () => {
   beforeEach(() => {
@@ -50,6 +64,7 @@ describe("useNews", () => {
           author_name: "Team",
           tier: "breaking",
           category: "Music",
+          is_featured: false,
           published_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         },
@@ -62,6 +77,7 @@ describe("useNews", () => {
           author_name: "Team",
           tier: "update",
           category: "Shows",
+          is_featured: false,
           published_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         },
@@ -76,6 +92,11 @@ describe("useNews", () => {
     expect(result.current.featured?.id).toBe("1");
     expect(result.current.articles).toHaveLength(1);
     expect(result.current.articles[0]?.id).toBe("2");
+    expect(result.current.hasMore).toBe(false);
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces an error when initial fetch fails", async () => {
@@ -102,6 +123,7 @@ describe("useNews", () => {
           author_name: "Team",
           tier: "trending",
           category: "News",
+          is_featured: false,
           published_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         },
@@ -116,7 +138,9 @@ describe("useNews", () => {
       result.current.refresh();
     });
 
-    await waitFor(() => expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() =>
+      expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
   });
 
   it("loads next page when loadMore is called", async () => {
@@ -132,6 +156,7 @@ describe("useNews", () => {
             author_name: "Team",
             tier: "breaking",
             category: "Music",
+            is_featured: false,
             published_at: new Date().toISOString(),
             created_at: new Date().toISOString(),
           },
@@ -149,6 +174,7 @@ describe("useNews", () => {
             author_name: "Team",
             tier: "update",
             category: "Shows",
+            is_featured: false,
             published_at: new Date().toISOString(),
             created_at: new Date().toISOString(),
           },
@@ -163,7 +189,9 @@ describe("useNews", () => {
       result.current.loadMore();
     });
 
-    await waitFor(() => expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() =>
+      expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
     expect(mockedFetch).toHaveBeenLastCalledWith({
       page: 2,
       limit: 12,
@@ -187,7 +215,60 @@ describe("useNews", () => {
       await realtimeCallback?.({});
     });
 
-    await waitFor(() => expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2));
+    await waitFor(() =>
+      expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("reloads bookmarks saved on the detail screen", async () => {
+    mockedFetch.mockResolvedValue({ articles: [], total: 0 });
+    const { result } = renderHook(() => useNews());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    (loadNewsPreferences as jest.Mock).mockResolvedValueOnce({
+      selectedCategory: "all",
+      bookmarkedSlugs: ["saved-in-detail"],
+    });
+    await act(async () => {
+      await result.current.reloadPreferences();
+    });
+    expect(result.current.bookmarkedSlugs).toEqual(["saved-in-detail"]);
+  });
+
+  it("rolls back a bookmark when local persistence fails", async () => {
+    mockedFetch.mockResolvedValue({ articles: [], total: 0 });
+    const { result } = renderHook(() => useNews());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    (saveNewsPreferences as jest.Mock).mockRejectedValueOnce(
+      new Error("Storage unavailable"),
+    );
+    await act(async () => {
+      await expect(result.current.toggleBookmark("story")).rejects.toThrow(
+        "Storage unavailable",
+      );
+    });
+    expect(result.current.bookmarkedSlugs).not.toContain("story");
+  });
+
+  it("does not let an older search response replace the selected category", async () => {
+    let resolveOld!: (value: { articles: []; total: number }) => void;
+    mockedFetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+    );
+    mockedFetch.mockResolvedValue({ articles: [], total: 0 });
+    const { result } = renderHook(() => useNews());
+    await waitFor(() => expect(mockedFetch).toHaveBeenCalledTimes(1));
+    act(() => {
+      result.current.setCategory("Hip-hop");
+    });
+    await waitFor(() => expect(mockedFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      resolveOld({ articles: [], total: 100 });
+    });
+    expect(result.current.selectedCategory).toBe("Hip-hop");
+    expect(result.current.hasMore).toBe(false);
   });
 });
-

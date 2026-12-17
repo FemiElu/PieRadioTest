@@ -40,7 +40,7 @@ export function EventCard({ event, variant = "default" }: EventCardProps) {
                     </View>
                 )}
                 <View className="absolute top-3 right-3">
-                    <EventStatusBadge status={event.status} />
+                    <EventStatusBadge status={event.status} startTime={event.start_time} endTime={event.end_time} />
                 </View>
             </View>
 

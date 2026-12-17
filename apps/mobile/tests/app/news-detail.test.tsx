@@ -15,6 +15,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(() => ({ slug: "daily-headline" })),
 }));
 
+jest.mock("@/components/news/NewsStatusBar", () => ({
+  NewsStatusBar: () => null,
+}));
+
 jest.mock("@/lib/news/queries", () => ({
   fetchPublishedArticleBySlug: jest.fn(),
 }));
@@ -50,9 +54,12 @@ describe("News detail", () => {
       author_name: "Editorial Team",
       tier: "breaking",
       category: "News",
+      is_featured: false,
       published_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       audio_preview_url: null,
+      youtube_url: null,
+      external_url: null,
     });
 
     const share = jest

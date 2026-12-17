@@ -8,6 +8,10 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
 }));
 
+jest.mock("@/components/news/NewsStatusBar", () => ({
+  NewsStatusBar: () => null,
+}));
+
 jest.mock("@/hooks/useNews", () => ({
   useNews: jest.fn(),
 }));
@@ -57,6 +61,7 @@ describe("News tab", () => {
       setSearchTerm: jest.fn(),
       setCategory: jest.fn(),
       toggleBookmark: jest.fn(),
+      reloadPreferences: jest.fn(),
       refresh: jest.fn(),
       loadMore: jest.fn(),
     });
@@ -78,6 +83,7 @@ describe("News tab", () => {
           author_name: "Team",
           tier: "update",
           category: "News",
+          is_featured: false,
           published_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
         },
@@ -93,6 +99,7 @@ describe("News tab", () => {
       setSearchTerm: jest.fn(),
       setCategory: jest.fn(),
       toggleBookmark: jest.fn(),
+      reloadPreferences: jest.fn(),
       refresh: jest.fn(),
       loadMore: jest.fn(),
     });
