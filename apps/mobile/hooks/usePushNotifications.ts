@@ -22,8 +22,8 @@ try {
 export function usePushNotifications() {
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
   const [notification, setNotification] = useState<any>(null);
-  const notificationListener = useRef<any>();
-  const responseListener = useRef<any>();
+  const notificationListener = useRef<{ remove(): void } | null>(null);
+  const responseListener = useRef<{ remove(): void } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -31,8 +31,8 @@ export function usePushNotifications() {
     async function registerForPushNotificationsAsync() {
       let token;
 
-      if (Platform.OS === 'android') {
-        Notifications.setNotificationChannelAsync('default', {
+      if (Platform.OS === 'android' && Notifications) {
+        await Notifications.setNotificationChannelAsync('default', {
           name: 'default',
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
@@ -110,14 +110,10 @@ export function usePushNotifications() {
 
     return () => {
       isMounted = false;
-      if (Notifications) {
-        if (notificationListener.current) {
-          Notifications.removeNotificationSubscription(notificationListener.current);
-        }
-        if (responseListener.current) {
-          Notifications.removeNotificationSubscription(responseListener.current);
-        }
-      }
+      notificationListener.current?.remove();
+      responseListener.current?.remove();
+      notificationListener.current = null;
+      responseListener.current = null;
     };
   }, []);
 
