@@ -15,6 +15,7 @@ import { useRouter } from "expo-router";
 const SafeAreaView = styled(RNSafeAreaView);
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { DataStatus } from "@/components/DataStatus";
 import { useSchedule, type ScheduleItem } from "../../hooks/useSchedule";
 import { useMobileAudio } from "../../context/mobile-audio-context";
 
@@ -90,7 +91,14 @@ function BlinkingDot() {
 
 export default function ScheduleScreen() {
   const router = useRouter();
-  const { isLiveStream, liveRequested, hasError, isLoading: isAudioLoading, togglePlay, switchToLive } = useMobileAudio();
+  const {
+    isLiveStream,
+    liveRequested,
+    hasError,
+    isLoading: isAudioLoading,
+    togglePlay,
+    switchToLive,
+  } = useMobileAudio();
   const canPauseLive = isLiveStream && liveRequested && !hasError;
   // Dynamic current time for live indicator
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -124,7 +132,15 @@ export default function ScheduleScreen() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   const activeDateObj = days[activeDayIndex].dateObj;
-  const { schedule, loading: isLoading, error, refresh } = useSchedule(activeDateObj);
+  const {
+    schedule,
+    loading: isLoading,
+    error,
+    refresh,
+    refreshing,
+    updating,
+    savedAt,
+  } = useSchedule(activeDateObj);
 
   // Merge consecutive shows with the same title, presenter, and image
   const mergedSchedule = useMemo(() => {
@@ -166,8 +182,10 @@ export default function ScheduleScreen() {
         contentContainerStyle={{ paddingBottom: 24 }}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading && schedule.length > 0}
-            onRefresh={refresh}
+            refreshing={refreshing}
+            onRefresh={() => {
+              void refresh();
+            }}
             tintColor="#334aff"
           />
         }
@@ -224,6 +242,14 @@ export default function ScheduleScreen() {
 
         {/* Content Area */}
         <View className="px-5 space-y-3">
+          <DataStatus
+            error={schedule.length ? error : null}
+            updating={updating && !isLoading}
+            savedAt={savedAt}
+            onRetry={() => {
+              void refresh();
+            }}
+          />
           {isLoading ? (
             <View className="py-20 items-center justify-center">
               <ActivityIndicator size="large" color="#334aff" />
@@ -231,7 +257,7 @@ export default function ScheduleScreen() {
                 Loading schedule...
               </Text>
             </View>
-          ) : error ? (
+          ) : error && schedule.length === 0 ? (
             <View className="py-10 items-center justify-center rounded-2xl border-2 border-red-100 bg-red-50/80 p-6">
               <Ionicons name="alert-circle-outline" size={32} color="#EF4444" />
               <Text className="text-red-600 font-semibold mt-2 text-center">
@@ -240,6 +266,21 @@ export default function ScheduleScreen() {
               <Text className="text-red-400 text-xs text-center mt-1">
                 {error}
               </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  void refresh();
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingHorizontal: 16,
+                }}
+              >
+                <Text style={{ color: "#334aff", fontWeight: "700" }}>
+                  Try again
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : schedule.length === 0 ? (
             <View className="py-20 items-center justify-center rounded-2xl border-2 border-dashed border-zinc-200 bg-zinc-50">
@@ -266,10 +307,18 @@ export default function ScheduleScreen() {
                   {/* Image / Play Icon */}
                   <TouchableOpacity
                     activeOpacity={item.presenter?.id ? 0.7 : 1}
-                    onPress={() => item.presenter?.id ? router.push(`/presenter/${item.presenter.id}`) : null}
+                    onPress={() =>
+                      item.presenter?.id
+                        ? router.push(`/presenter/${item.presenter.id}`)
+                        : null
+                    }
                     className="relative w-16 h-16 rounded-xl overflow-hidden bg-zinc-100 shrink-0"
                   >
-                    <ScheduleShowThumbnail imageUrl={item.image_url || item.presenter?.avatar_url || null} />
+                    <ScheduleShowThumbnail
+                      imageUrl={
+                        item.image_url || item.presenter?.avatar_url || null
+                      }
+                    />
                     {/* Blinking Red Dot for Live */}
                     {isLive && (
                       <View className="absolute top-1 left-1">
@@ -316,7 +365,9 @@ export default function ScheduleScreen() {
                           onPress={isLiveStream ? togglePlay : switchToLive}
                           disabled={isAudioLoading}
                           accessibilityRole="button"
-                          accessibilityLabel={canPauseLive ? "Pause Stream" : "Listen Live"}
+                          accessibilityLabel={
+                            canPauseLive ? "Pause Stream" : "Listen Live"
+                          }
                           className="self-start"
                         >
                           <View className="flex-row items-center bg-primary px-2.5 py-1 rounded-full min-h-7">
@@ -343,10 +394,14 @@ export default function ScheduleScreen() {
                     {/* Title */}
                     <TouchableOpacity
                       activeOpacity={item.presenter?.id ? 0.7 : 1}
-                      onPress={() => item.presenter?.id ? router.push(`/presenter/${item.presenter.id}`) : null}
+                      onPress={() =>
+                        item.presenter?.id
+                          ? router.push(`/presenter/${item.presenter.id}`)
+                          : null
+                      }
                     >
                       <Text
-                        className={`font-bold text-base leading-tight mb-0.5 ${item.presenter?.id ? 'text-primary' : 'text-card-foreground'}`}
+                        className={`font-bold text-base leading-tight mb-0.5 ${item.presenter?.id ? "text-primary" : "text-card-foreground"}`}
                         numberOfLines={1}
                       >
                         {item.title}
@@ -362,7 +417,10 @@ export default function ScheduleScreen() {
                     </Text>
 
                     {/* Description */}
-                    <Text className="text-zinc-600 text-[11px] leading-snug" numberOfLines={2}>
+                    <Text
+                      className="text-zinc-600 text-[11px] leading-snug"
+                      numberOfLines={2}
+                    >
                       {item.description || ""}
                     </Text>
                   </View>

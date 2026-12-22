@@ -59,3 +59,27 @@ export function toNewsArticleDetail(row: NewsArticleDetail): NewsArticleDetail {
     external_url: row.external_url ?? null,
   };
 }
+
+export function isNewsPage(
+  value: unknown,
+): value is { articles: NewsArticleCard[]; total: number } {
+  if (!value || typeof value !== "object") return false;
+  const page = value as { articles?: unknown; total?: unknown };
+  return (
+    typeof page.total === "number" &&
+    Number.isFinite(page.total) &&
+    page.total >= 0 &&
+    Array.isArray(page.articles) &&
+    page.articles.every(
+      (article) =>
+        article &&
+        typeof article.id === "string" &&
+        typeof article.slug === "string" &&
+        typeof article.title === "string" &&
+        typeof article.tier === "string" &&
+        (article.summary === null || typeof article.summary === "string") &&
+        (article.cover_image_url === null ||
+          typeof article.cover_image_url === "string"),
+    )
+  );
+}

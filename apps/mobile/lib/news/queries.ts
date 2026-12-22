@@ -1,3 +1,4 @@
+import { readPublic, ContentReadError } from "@/lib/data/request";
 import { supabase } from "@/lib/supabase";
 import {
   toNewsArticleCard,
@@ -16,11 +17,13 @@ export async function fetchPublishedNewsCardsPage({
   limit = 12,
   category = "all",
   search = "",
+  signal,
 }: {
   page?: number;
   limit?: number;
   category?: string;
   search?: string;
+  signal?: AbortSignal;
 }): Promise<{ articles: NewsArticleCard[]; total: number }> {
   const from = (page - 1) * limit;
   const to = from + limit - 1;
@@ -39,10 +42,13 @@ export async function fetchPublishedNewsCardsPage({
     query = query.or(`title.ilike.%${search}%,summary.ilike.%${search}%`);
   }
 
-  const { data, error, count } = await query.range(from, to);
+  const ranged = query.range(from, to);
+  const { data, error, count, status } = await (signal
+    ? ranged.abortSignal(signal)
+    : ranged);
 
   if (error) {
-    throw error;
+    throw new ContentReadError("news", status === 0 || status >= 500);
   }
 
   return {
@@ -54,55 +60,45 @@ export async function fetchPublishedNewsCardsPage({
 export async function fetchPublishedArticleBySlug(
   slug: string,
 ): Promise<NewsArticleDetail | null> {
-  const { data, error } = await supabase
-    .from("news_articles")
-    .select(DETAIL_COLUMNS)
-    .eq("status", "published")
-    .eq("slug", slug)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data) {
-    return null;
-  }
-
-  return toNewsArticleDetail(data);
+  return readPublic("news", async (signal) => {
+    const { data, error, status } = await supabase
+      .from("news_articles")
+      .select(DETAIL_COLUMNS)
+      .eq("status", "published")
+      .eq("slug", slug)
+      .abortSignal(signal)
+      .maybeSingle();
+    if (error)
+      throw new ContentReadError("this article", status === 0 || status >= 500);
+    return data ? toNewsArticleDetail(data) : null;
+  });
 }
 
 export async function fetchFeaturedArticle(): Promise<NewsArticleCard | null> {
-  // 1. Try to get the latest published featured article
-  const { data: featuredData, error: featuredError } = await supabase
-    .from("news_articles")
-    .select(LIST_COLUMNS)
-    .eq("status", "published")
-    .eq("is_featured", true)
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
+  return readPublic("news", async (signal) => {
+    const featured = await supabase
+      .from("news_articles")
+      .select(LIST_COLUMNS)
+      .eq("status", "published")
+      .eq("is_featured", true)
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .abortSignal(signal)
+      .maybeSingle();
+    if (featured.error)
+      throw new ContentReadError("news", featured.status === 0 || featured.status >= 500);
+    if (featured.data) return toNewsArticleCard(featured.data);
 
-  if (!featuredError && featuredData) {
-    return toNewsArticleCard(featuredData);
-  }
-
-  // 2. Fallback to the latest published article overall
-  const { data: latestData, error: latestError } = await supabase
-    .from("news_articles")
-    .select(LIST_COLUMNS)
-    .eq("status", "published")
-    .order("published_at", { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (latestError) {
-    console.error(
-      "[news/queries] fetchFeaturedArticle error:",
-      latestError.message,
-    );
-    return null;
-  }
-
-  return latestData ? toNewsArticleCard(latestData) : null;
+    const latest = await supabase
+      .from("news_articles")
+      .select(LIST_COLUMNS)
+      .eq("status", "published")
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .abortSignal(signal)
+      .maybeSingle();
+    if (latest.error)
+      throw new ContentReadError("news", latest.status === 0 || latest.status >= 500);
+    return latest.data ? toNewsArticleCard(latest.data) : null;
+  });
 }

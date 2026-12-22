@@ -192,12 +192,14 @@ describe("useNews", () => {
     await waitFor(() =>
       expect(mockedFetch.mock.calls.length).toBeGreaterThanOrEqual(2),
     );
-    expect(mockedFetch).toHaveBeenLastCalledWith({
-      page: 2,
-      limit: 12,
-      category: "all",
-      search: "",
-    });
+    expect(mockedFetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        page: 2,
+        limit: 12,
+        category: "all",
+        search: "",
+      }),
+    );
   });
 
   it("refetches when realtime event arrives", async () => {
@@ -270,5 +272,20 @@ describe("useNews", () => {
     });
     expect(result.current.selectedCategory).toBe("Hip-hop");
     expect(result.current.hasMore).toBe(false);
+  });
+  it("loads public news while saved preferences are unavailable and protects unread bookmarks", async () => {
+    (loadNewsPreferences as jest.Mock).mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+    mockedFetch.mockResolvedValue({ articles: [], total: 0 });
+    const { result } = renderHook(() => useNews());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await expect(result.current.toggleBookmark("new-story")).rejects.toThrow(
+        "Saved articles are still loading",
+      );
+    });
+    expect(saveNewsPreferences).not.toHaveBeenCalled();
   });
 });

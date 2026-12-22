@@ -6,45 +6,63 @@ import { completeAuthCallback } from "@/lib/auth/callback";
  * Mirrors the web app's auth-context with mobile-specific adaptations.
  */
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { User, Session, AuthError } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
-import { Database } from '@packages/types';
-import * as WebBrowser from 'expo-web-browser';
-import * as Linking from 'expo-linking';
-import { Alert, Platform } from 'react-native';
-import { router } from 'expo-router';
-import * as AppleAuthentication from 'expo-apple-authentication';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
+import { User, Session, AuthError } from "@supabase/supabase-js";
+import { listenForSession } from "@/lib/auth/session-listener";
+import { withDeadline } from "@/lib/data/request";
+import { supabase } from "@/lib/supabase";
+import { Database } from "@packages/types";
+import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
+import { Alert, Platform } from "react-native";
+import { router } from "expo-router";
+import * as AppleAuthentication from "expo-apple-authentication";
 
 // Types
-export type Profile = Database['public']['Tables']['profiles']['Row'];
-export type UserRole = Database['public']['Enums']['user_role'];
+export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type UserRole = Database["public"]["Enums"]["user_role"];
 
 interface AuthContextType {
-    // State
-    user: User | null;
-    session: Session | null;
-    profile: Profile | null;
-    isLoading: boolean;
-    isAuthenticated: boolean;
+  // State
+  user: User | null;
+  session: Session | null;
+  profile: Profile | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  isSessionLoading: boolean;
+  isProfileLoading: boolean;
+  sessionError: string | null;
+  profileError: string | null;
+  retrySession: () => Promise<void>;
 
-    // Auth methods
-    signInWithEmail: (email: string, password: string) => Promise<void>;
-    signUpWithEmail: (email: string, password: string, fullName?: string) => Promise<void>;
-    signInWithGoogle: () => Promise<void>;
-    signInWithApple: () => Promise<void>;
-    signOut: () => Promise<void>;
-    resetPasswordForEmail: (email: string) => Promise<void>;
-    updatePassword: (password: string) => Promise<void>;
+  // Auth methods
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    fullName?: string,
+  ) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
+  signOut: () => Promise<void>;
+  resetPasswordForEmail: (email: string) => Promise<void>;
+  updatePassword: (password: string) => Promise<void>;
 
-    // Profile methods
-    refreshProfile: () => Promise<void>;
+  // Profile methods
+  refreshProfile: () => Promise<void>;
 
-    // Role helpers
-    hasRole: (role: UserRole) => boolean;
-    hasAnyRole: (roles: UserRole[]) => boolean;
-    isAdmin: () => boolean;
-    isPresenter: () => boolean;
+  // Role helpers
+  hasRole: (role: UserRole) => boolean;
+  hasAnyRole: (roles: UserRole[]) => boolean;
+  isAdmin: () => boolean;
+  isPresenter: () => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -58,115 +76,153 @@ WebBrowser.maybeCompleteAuthSession();
  * Wrap your app with this provider to enable authentication throughout.
  */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-    const [user, setUser] = useState<User | null>(null);
-    const [session, setSession] = useState<Session | null>(null);
-    const [profile, setProfile] = useState<Profile | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [storedProfile, setProfile] = useState<Profile | null>(null);
+  const [isSessionLoading, setSessionLoading] = useState(true);
+  const [isProfileLoading, setProfileLoading] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileRevision, setProfileRevision] = useState(0);
+  const mounted = useRef(true);
+  const currentUserId = useRef<string | null>(null);
+  const sessionRevision = useRef(0);
+  const profileEpoch = useRef(0);
+  const profileRequest = useRef<AbortController | null>(null);
+  const profile = storedProfile?.id === user?.id ? storedProfile : null;
+  const isLoading = isSessionLoading || isProfileLoading || authBusy;
 
-    // =========================================================================
-    // Profile Fetching
-    // =========================================================================
+  const applySession = useCallback((next: Session | null) => {
+    if (!mounted.current) return;
+    const nextId = next?.user.id ?? null;
+    if (currentUserId.current !== nextId) {
+      profileEpoch.current++;
+      profileRequest.current?.abort();
+      setProfile(null);
+      setProfileError(null);
+      setProfileLoading(!!nextId);
+    }
+    currentUserId.current = nextId;
+    setSession(next);
+    setUser(next?.user ?? null);
+    setSessionError(null);
+    setSessionLoading(false);
+  }, []);
 
-    const fetchProfile = useCallback(async (userId: string) => {
-        try {
-            const { data, error } = await supabase
-                .from('profiles')
-                .select('*')
-                .eq('id', userId)
-                .single();
+  const fetchProfile = useCallback(async (userId: string) => {
+    const epoch = ++profileEpoch.current;
+    profileRequest.current?.abort();
+    const controller = new AbortController();
+    profileRequest.current = controller;
+    const current = () =>
+      mounted.current &&
+      epoch === profileEpoch.current &&
+      currentUserId.current === userId;
+    setProfileLoading(true);
+    setProfileError(null);
+    try {
+      const result = await withDeadline(
+        "profile",
+        (signal) =>
+          supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", userId)
+            .abortSignal(signal)
+            .single(),
+        { signal: controller.signal, stage: "profile" },
+      );
+      if (result.error) throw result.error;
+      if (current()) setProfile(result.data);
+    } catch (error) {
+      if (current() && (error as Error)?.name !== "AbortError") {
+        setProfileError("Unable to load your profile. Please try again.");
+      }
+    } finally {
+      if (current()) setProfileLoading(false);
+    }
+  }, []);
 
-            if (error) {
-                console.error('Profile fetch error:', error);
-                return;
-            }
+  const refreshProfile = useCallback(async () => {
+    if (currentUserId.current) await fetchProfile(currentUserId.current);
+  }, [fetchProfile]);
 
-            setProfile(data);
-        } catch (error) {
-            console.error('Profile fetch exception:', error);
-        }
-    }, []);
-
-    const refreshProfile = useCallback(async () => {
-        if (user) {
-            await fetchProfile(user.id);
-        }
-    }, [user, fetchProfile]);
-
-    // =========================================================================
-    // Session Initialization & Listening
-    // =========================================================================
-
-    useEffect(() => {
-        // Get initial session
-        const initSession = async () => {
-            try {
-                const { data: { session }, error } = await supabase.auth.getSession();
-
-                if (error) {
-                    console.error('Session fetch error:', error);
-                    return;
-                }
-
-                setSession(session);
-                setUser(session?.user ?? null);
-
-                if (session?.user) {
-                    await fetchProfile(session.user.id);
-                }
-            } catch (error) {
-                console.error('Session init error:', error);
-            } finally {
-                setIsLoading(false);
-            }
-        };
-
-        initSession();
-
-        const handleDeepLink = async (url: string) => {
-            try {
-                const destination = await completeAuthCallback(url);
-                if (destination) router.replace(destination);
-            } catch {
-                Alert.alert('Link Expired', 'This authentication link is invalid or has expired. Please try again.');
-            }
-        };
-
-        const subscription_url = Linking.addEventListener('url', ({ url }) => {
-            handleDeepLink(url);
-        });
-
-        // Check for initial URL
-        Linking.getInitialURL().then((url) => {
-            if (url) handleDeepLink(url);
-        });
-
-        // 2. Listen for auth state changes
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(
-            async (event, session) => {
-                console.log('Auth state changed:', event);
-
-                setSession(session);
-                setUser(session?.user ?? null);
-
-                if (session?.user) {
-                    await fetchProfile(session.user.id);
-                } else {
-                    setProfile(null);
-                }
-
-                setIsLoading(false);
-
-                if (event === 'PASSWORD_RECOVERY') {
-                    router.replace('/auth/reset-password');
-                }
-            }
+  const retrySession = useCallback(async () => {
+    const revision = sessionRevision.current;
+    setSessionLoading(true);
+    try {
+      const result = await withDeadline(
+        "restore",
+        () => supabase.auth.getSession(),
+        { stage: "session" },
+      );
+      if (result.error) throw result.error;
+      if (mounted.current && revision === sessionRevision.current)
+        applySession(result.data.session);
+    } catch {
+      if (mounted.current && revision === sessionRevision.current) {
+        setSessionError(
+          "Unable to restore your account. Check your connection and try again.",
         );
+      }
+    } finally {
+      if (mounted.current && revision === sessionRevision.current)
+        setSessionLoading(false);
+    }
+  }, [applySession]);
 
-        return () => {
-            subscription.unsubscribe();
-            subscription_url.remove();
-        };
-    }, [fetchProfile]);
+  useEffect(() => {
+    mounted.current = true;
+    const unsubscribe = listenForSession(supabase.auth, (next, event) => {
+      sessionRevision.current++;
+      applySession(next);
+      if (event === "USER_UPDATED") setProfileRevision((value) => value + 1);
+      if (event === "PASSWORD_RECOVERY") router.replace("/auth/reset-password");
+    });
+    void retrySession();
+    const handleDeepLink = async (url: string) => {
+      if (!mounted.current) return;
+      try {
+        const destination = await completeAuthCallback(url);
+        if (destination && mounted.current) router.replace(destination);
+      } catch {
+        if (mounted.current)
+          Alert.alert(
+            "Link Expired",
+            "This authentication link is invalid or has expired. Please try again.",
+          );
+      }
+    };
+    const linkSubscription = Linking.addEventListener("url", ({ url }) => {
+      void handleDeepLink(url);
+    });
+    void Linking.getInitialURL()
+      .then((url) => {
+        if (url) void handleDeepLink(url);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted.current = false;
+      sessionRevision.current++;
+      profileEpoch.current++;
+      profileRequest.current?.abort();
+      unsubscribe();
+      linkSubscription.remove();
+    };
+  }, [applySession, retrySession]);
+
+  // Profile IO runs after the auth notification/lock has completed. A token
+  // refresh for the same user does not fetch the profile again.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    void fetchProfile(userId);
+    return () => {
+      profileEpoch.current++;
+      profileRequest.current?.abort();
+    };
+  }, [userId, profileRevision, fetchProfile]);
 
     // =========================================================================
     // Authentication Methods
@@ -176,7 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      * Sign in with email and password
      */
     const signInWithEmail = async (email: string, password: string) => {
-        setIsLoading(true);
+        setAuthBusy(true);
 
         try {
             const { error } = await supabase.auth.signInWithPassword({
@@ -190,7 +246,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             Alert.alert('Login Failed', authError.message);
             throw error;
         } finally {
-            setIsLoading(false);
+            setAuthBusy(false);
         }
     };
 
@@ -198,7 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      * Sign up with email and password
      */
     const signUpWithEmail = async (email: string, password: string, fullName?: string) => {
-        setIsLoading(true);
+        setAuthBusy(true);
 
         try {
             const { error } = await supabase.auth.signUp({
@@ -224,7 +280,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             Alert.alert('Sign Up Failed', authError.message);
             throw error;
         } finally {
-            setIsLoading(false);
+            setAuthBusy(false);
         }
     };
 
@@ -320,9 +376,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             if (error) throw error;
 
-            setUser(null);
-            setSession(null);
-            setProfile(null);
+            applySession(null);
         } catch (error) {
             console.error('Sign out error:', error);
             Alert.alert('Error', 'Unable to sign out. Please try again.');
@@ -334,7 +388,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      * Send password reset email
      */
     const resetPasswordForEmail = async (email: string) => {
-        setIsLoading(true);
+        setAuthBusy(true);
         try {
             // Create a deep link for the auth callback
             const redirectUrl = Linking.createURL('auth/callback', { queryParams: { flow: 'recovery' } });
@@ -356,7 +410,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             Alert.alert('Reset Failed', authError.message);
             throw error;
         } finally {
-            setIsLoading(false);
+            setAuthBusy(false);
         }
     };
 
@@ -364,7 +418,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
      * Update user password
      */
     const updatePassword = async (password: string) => {
-        setIsLoading(true);
+        setAuthBusy(true);
         try {
             const { error } = await supabase.auth.updateUser({ password });
             if (error) throw error;
@@ -375,7 +429,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             Alert.alert('Update Failed', authError.message);
             throw error;
         } finally {
-            setIsLoading(false);
+            setAuthBusy(false);
         }
     };
 
@@ -409,6 +463,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         isLoading,
         isAuthenticated: !!user,
+        isSessionLoading,
+        isProfileLoading,
+        sessionError,
+        profileError,
+        retrySession,
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
