@@ -6,6 +6,7 @@ export type PartnershipSummary = {
     title: string;
     brand_name: string;
     second_partner_name?: string;
+    third_partner_name?: string;
     status: PartnershipStatus;
     updated_at: string;
     thumbnail_url: string | null;

@@ -17,6 +17,10 @@ const assetSchema = z.object({
 });
 
 const textSchema = (max = 5_000) => z.string().max(max);
+const optionalPartnerSchema = z.object({
+    name: textSchema(120),
+    logo: assetSchema,
+}).nullish();
 
 export const DEFAULT_PARTNERSHIP_THEME = {
     pageBackground: "#F7EFE6",
@@ -64,10 +68,8 @@ export const PartnershipContentSchema = z.object({
         pressCta: textSchema(80),
         pressHref: contentHrefSchema,
         audioCta: textSchema(80),
-        secondPartner: z.object({
-            name: textSchema(120),
-            logo: assetSchema,
-        }).nullish(),
+        secondPartner: optionalPartnerSchema,
+        thirdPartner: optionalPartnerSchema,
     }),
     gallery: z.object({
         eyebrow: textSchema(120),

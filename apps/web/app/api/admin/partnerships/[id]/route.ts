@@ -61,9 +61,11 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
 
         const { updated_at: _version, status, ...input } = parsed.data;
         const { hero } = input.content;
-        // Older editors omit this field. An explicit null removes the second organization.
-        if (hero.secondPartner === undefined && current.content.hero.secondPartner !== undefined) {
-            hero.secondPartner = current.content.hero.secondPartner;
+        // Older editors omit optional partners. Explicit null removes only that organization.
+        for (const field of ["secondPartner", "thirdPartner"] as const) {
+            if (hero[field] === undefined && current.content.hero[field] !== undefined) {
+                hero[field] = current.content.hero[field];
+            }
         }
         // An older editor can save the document without sending the feature settings.
         if (input.content.options === undefined && current.content.options !== undefined) {

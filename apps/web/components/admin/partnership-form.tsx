@@ -24,6 +24,18 @@ import { notifyPartnershipsUpdated } from "@/lib/partnerships/navigation";
 import { getYouTubeMedia } from "@/lib/partnerships/youtube";
 
 type PartnershipFormProps = { initialData?: PartnershipPage };
+const optionalPartners = [
+    { field: "secondPartner", label: "Second organization", actionLabel: "second organization" },
+    { field: "thirdPartner", label: "Third organization", actionLabel: "third organization" },
+] as const;
+type OptionalPartnerField = typeof optionalPartners[number]["field"];
+
+function formSnapshot(values: CreatePartnershipInput) {
+    // Adding optional partners can change object key order without changing the saved content.
+    return JSON.stringify(values, (_key, value) => value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value);
+}
 
 function TextField({
     id,
@@ -78,7 +90,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const requestPending = useRef(false);
     const createdPageId = useRef<string | null>(null);
     const latestUpdatedAt = useRef(initialData?.updated_at ?? "");
-    const secondPartnerEntry = useRef(0);
+    const partnerEntries = useRef({ secondPartner: 0, thirdPartner: 0 });
     const initialForm: CreatePartnershipInput = initialData
         ? {
             slug: initialData.slug,
@@ -91,7 +103,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
         }
         : { ...createDefaultPartnership(), slug: "" };
 
-    const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initialForm));
+    const [savedSnapshot, setSavedSnapshot] = useState(() => formSnapshot(initialForm));
     useEffect(() => { setMounted(true); }, []);
 
     const form = useForm<CreatePartnershipInput>({
@@ -108,12 +120,9 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
     const setOptions = (change: Partial<PartnershipOptions>) => {
         setValue("content.options", { ...options, ...change }, { shouldDirty: true, shouldValidate: true });
     };
-    const secondPartner = content.hero.secondPartner;
-    const secondPartnerKey = secondPartnerEntry.current;
-    const secondPartnerErrors = errors.content?.hero?.secondPartner;
     const isPublished = data.status === "published";
     const saveLabel = isPublished ? savedStatus === "published" ? "Save live changes" : "Publish page" : data.status === "archived" ? "Save archived page" : "Save draft";
-    const isDirty = JSON.stringify(data) !== savedSnapshot;
+    const isDirty = formSnapshot(data) !== savedSnapshot;
     const savedLabel = isSaving ? "Saving…" : isDirty ? "Unsaved changes" : lastSavedAt
         ? mounted ? `Saved at ${new Date(lastSavedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "Saved"
         : "Not saved yet";
@@ -123,14 +132,9 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
         setValue(`${path}.alt` as FieldPath<CreatePartnershipInput>, next.alt, { shouldDirty: true, shouldValidate: true });
     };
 
-    const setSecondPartner = (next: typeof secondPartner) => {
-        secondPartnerEntry.current += 1;
-        setValue("content.hero.secondPartner", next, { shouldDirty: true, shouldValidate: true });
-    };
-
-    const setSecondPartnerLogo = (logo: { src: string; alt: string }) => {
-        if (secondPartnerKey !== secondPartnerEntry.current) return;
-        setValue("content.hero.secondPartner.logo", logo, { shouldDirty: true, shouldValidate: true });
+    const setOptionalPartner = (field: OptionalPartnerField, next: CreatePartnershipInput["content"]["hero"][OptionalPartnerField]) => {
+        partnerEntries.current[field] += 1;
+        setValue(`content.hero.${field}`, next, { shouldDirty: true, shouldValidate: true });
     };
 
     const setThemeColor = (key: keyof CreatePartnershipInput["content"]["theme"], value: string) => {
@@ -170,7 +174,7 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
             }
 
             notifyPartnershipsUpdated();
-            setSavedSnapshot(JSON.stringify(submittedValues));
+            setSavedSnapshot(formSnapshot(submittedValues));
             setSavedStatus(submittedValues.status);
             if (result.updated_at) setLastSavedAt(result.updated_at);
             toast.success(submittedValues.status === "draft" ? "Draft saved" : submittedValues.status === "published" ? savedStatus === "published" ? "Live changes saved" : "Partnership page published" : "Archived page saved", {
@@ -272,45 +276,55 @@ export function PartnershipForm({ initialData }: PartnershipFormProps) {
                     <ImageField pageId={initialData?.id} label="Pie Radio logo" {...content.hero.stationLogo} onChange={(next) => setImage("content.hero.stationLogo", next)} />
                     <ImageField pageId={initialData?.id} label="Partner logo" {...content.hero.partnerLogo} onChange={(next) => setImage("content.hero.partnerLogo", next)} />
                 </div>
-                {secondPartner ? (
-                    <div className="space-y-4 rounded-2xl border border-border/60 p-4" key={secondPartnerKey}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="font-bold text-[#141827]">Second organization</h3>
-                            <Button type="button" variant="ghost" size="sm" onClick={() => setSecondPartner(null)}>Remove second organization</Button>
-                        </div>
-                        <div className="grid gap-4 md:grid-cols-2">
-                            <div className="space-y-2">
-                                <label htmlFor={`${pageFormId}-second-organization`} className="text-sm font-bold text-[#141827]">Second organization name</label>
-                                <Input
-                                    id={`${pageFormId}-second-organization`}
-                                    value={secondPartner.name}
-                                    maxLength={120}
-                                    aria-invalid={Boolean(secondPartnerErrors?.name)}
-                                    onChange={(event) => setValue("content.hero.secondPartner.name", event.target.value, { shouldDirty: true, shouldValidate: true })}
-                                />
-                                {secondPartnerErrors?.name && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.name.message}</p>}
+                <p className="text-sm text-zinc-500">Include up to three partner organizations alongside Pie Radio. Extra organizations are optional.</p>
+                {optionalPartners.map(({ field, label, actionLabel }) => {
+                    const partner = content.hero[field];
+                    const entry = partnerEntries.current[field];
+                    const partnerErrors = errors.content?.hero?.[field];
+                    const setLogo = (logo: { src: string; alt: string }) => {
+                        if (entry !== partnerEntries.current[field]) return;
+                        setValue(`content.hero.${field}.logo`, logo, { shouldDirty: true, shouldValidate: true });
+                    };
+                    return partner ? (
+                        <div className="space-y-4 rounded-2xl border border-border/60 p-4" key={`${field}:${entry}`}>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="font-bold text-[#141827]">{label}</h3>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setOptionalPartner(field, null)}>Remove {actionLabel}</Button>
                             </div>
-                            <div className="space-y-2">
-                                <ImageField
-                                    pageId={initialData?.id}
-                                    label="Second organization logo"
-                                    {...secondPartner.logo}
-                                    onChange={setSecondPartnerLogo}
-                                    onUpload={(src) => {
-                                        const logo = form.getValues("content.hero.secondPartner")?.logo;
-                                        if (logo) setSecondPartnerLogo({ ...logo, src });
-                                    }}
-                                />
-                                {secondPartnerErrors?.logo?.src && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.logo.src.message}</p>}
-                                {secondPartnerErrors?.logo?.alt && <p className="text-xs text-red-600" role="alert">{secondPartnerErrors.logo.alt.message}</p>}
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <div className="space-y-2">
+                                    <label htmlFor={`${pageFormId}-${field}`} className="text-sm font-bold text-[#141827]">{label} name</label>
+                                    <Input
+                                        id={`${pageFormId}-${field}`}
+                                        value={partner.name}
+                                        maxLength={120}
+                                        aria-invalid={Boolean(partnerErrors?.name)}
+                                        onChange={(event) => setValue(`content.hero.${field}.name`, event.target.value, { shouldDirty: true, shouldValidate: true })}
+                                    />
+                                    {partnerErrors?.name && <p className="text-xs text-red-600" role="alert">{partnerErrors.name.message}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <ImageField
+                                        pageId={initialData?.id}
+                                        label={`${label} logo`}
+                                        {...partner.logo}
+                                        onChange={setLogo}
+                                        onUpload={(src) => {
+                                            const logo = form.getValues(`content.hero.${field}`)?.logo;
+                                            if (logo) setLogo({ ...logo, src });
+                                        }}
+                                    />
+                                    {partnerErrors?.logo?.src && <p className="text-xs text-red-600" role="alert">{partnerErrors.logo.src.message}</p>}
+                                    {partnerErrors?.logo?.alt && <p className="text-xs text-red-600" role="alert">{partnerErrors.logo.alt.message}</p>}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                ) : (
-                    <Button type="button" variant="outline" onClick={() => setSecondPartner({ name: "", logo: { src: "", alt: "" } })}>
-                        <Plus className="mr-2 h-4 w-4" /> Add second organization
-                    </Button>
-                )}
+                    ) : (
+                        <Button key={field} type="button" variant="outline" onClick={() => setOptionalPartner(field, { name: "", logo: { src: "", alt: "" } })}>
+                            <Plus className="mr-2 h-4 w-4" /> Add {actionLabel}
+                        </Button>
+                    );
+                })}
                 <div className="grid gap-4 sm:grid-cols-2">
                     {text("content.hero.title", "Headline", "Turning Up the Flavor.")}
                     {text("content.hero.accentTitle", "Highlighted headline", "Turning Up the Volume.")}

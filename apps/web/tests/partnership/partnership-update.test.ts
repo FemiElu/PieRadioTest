@@ -47,21 +47,21 @@ describe("updating a partnership with a database version timestamp", () => {
         expect(db.update).not.toHaveBeenCalled();
     });
 
-    it("preserves an omitted second organization and clears it on an explicit null", async () => {
+    it.each(["secondPartner", "thirdPartner"] as const)("preserves omitted %s and clears it on an explicit null", async (field) => {
         const current = createDefaultPartnership();
         const secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: "Community Trust logo" } };
-        current.content.hero.secondPartner = secondPartner;
+        current.content.hero[field] = secondPartner;
         db.current.mockResolvedValue({ ...current, updated_at: version, published_at: null });
         expect((await PATCH(request(version), context)).status).toBe(200);
-        expect(db.update.mock.calls[0][0].content.hero.secondPartner).toEqual(secondPartner);
+        expect(db.update.mock.calls[0][0].content.hero[field]).toEqual(secondPartner);
 
         const edited = createDefaultPartnership();
-        edited.content.hero.secondPartner = null;
+        edited.content.hero[field] = null;
         expect((await PATCH(request(version, edited), context)).status).toBe(200);
-        expect(db.update.mock.calls[1][0].content.hero.secondPartner).toBeNull();
+        expect(db.update.mock.calls[1][0].content.hero[field]).toBeNull();
     });
 
-    it("validates the retained second organization before publishing a legacy edit", async () => {
+    it.each(["secondPartner", "thirdPartner"] as const)("validates retained %s before publishing a legacy edit", async (field) => {
         const page = createDefaultPartnership();
         page.content.hero.background = { src: "/hero.webp", alt: "A hero" };
         page.content.hero.partnerLogo = { src: "/partner.png", alt: "Partner" };
@@ -69,12 +69,12 @@ describe("updating a partnership with a database version timestamp", () => {
         page.content.gallery.images = [{ src: "/gallery.webp", alt: "Event" }];
         page.content.socials.links.forEach((link) => { link.href = "https://example.com"; });
         const current = structuredClone(page);
-        current.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: "" } };
+        current.content.hero[field] = { name: "Community Trust", logo: { src: "/trust.png", alt: "" } };
         db.current.mockResolvedValue({ ...current, updated_at: version, published_at: null });
 
         const response = await PATCH(request(version, { ...page, status: "published" }), context);
         expect(response.status).toBe(422);
-        expect((await response.json()).error).toContain("second organization’s logo");
+        expect((await response.json()).error).toContain(field === "secondPartner" ? "second organization’s logo" : "third organization’s logo");
         expect(db.update).not.toHaveBeenCalled();
     });
 

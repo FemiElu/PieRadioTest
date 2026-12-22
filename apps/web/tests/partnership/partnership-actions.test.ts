@@ -57,18 +57,18 @@ describe("partnership draft actions", () => {
         expect((await response.json()).results[0].status).toBe("conflict");
     });
 
-    it("publishes a complete second organization and blocks one missing logo alt text", async () => {
+    it.each(["secondPartner", "thirdPartner"] as const)("publishes complete %s and blocks missing logo alt text", async (field) => {
         const complete = readyPage();
-        complete.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: "Community Trust logo" } };
+        complete.content.hero[field] = { name: "Community Trust", logo: { src: "/trust.png", alt: "Community Trust logo" } };
         const incomplete = readyPage(otherId);
-        incomplete.content.hero.secondPartner = { name: "Community Trust", logo: { src: "/trust.png", alt: " " } };
+        incomplete.content.hero[field] = { name: "Community Trust", logo: { src: "/trust.png", alt: " " } };
         mocks.record.mockImplementation(async (_client, pageId) => pageId === id ? complete : incomplete);
 
         const response = await POST(request({ action: "publish", items: [item, { id: otherId, updated_at: version }] }));
         expect(response.status).toBe(200);
         const { results } = await response.json();
         expect(results[0]).toMatchObject({ id, status: "published" });
-        expect(results[1]).toMatchObject({ id: otherId, status: "blocked", issues: [expect.stringContaining("second organization’s logo")] });
+        expect(results[1]).toMatchObject({ id: otherId, status: "blocked", issues: [expect.stringContaining(field === "secondPartner" ? "second organization’s logo" : "third organization’s logo")] });
         expect(mocks.update).toHaveBeenCalledTimes(1);
     });
 

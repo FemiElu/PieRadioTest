@@ -44,9 +44,9 @@ describe("creating a partnership page", () => {
         expect(await response.json()).toMatchObject({ code: "SLUG_IN_USE", existingPage: { id: "existing-page" } });
     });
 
-    it("saves a draft with a second organization in the page content", async () => {
+    it.each(["secondPartner", "thirdPartner"] as const)("saves a draft with %s in the page content", async (field) => {
         const draft = createDefaultPartnership();
-        draft.content.hero.secondPartner = { name: "Community Trust", logo: { src: "", alt: "" } };
+        draft.content.hero[field] = { name: "Community Trust", logo: { src: "", alt: "" } };
         expect((await POST(request(draft))).status).toBe(201);
         expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ content: draft.content }));
     });
