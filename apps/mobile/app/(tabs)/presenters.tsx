@@ -5,12 +5,14 @@ import {
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { supabase } from "@/lib/supabase";
+import { usePresenters } from "@/hooks/usePresenters";
+import { DataStatus } from "@/components/DataStatus";
 
 // Category filter options
 const CATEGORIES = [
@@ -22,7 +24,7 @@ const CATEGORIES = [
   { id: "house", label: "House" },
   { id: "sports", label: "Sports" },
   { id: "alternative", label: "Alternative" },
-  { id: "dancehall", label: "Dancehall" }
+  { id: "dancehall", label: "Dancehall" },
 ];
 
 // Executive Leadership Team Data
@@ -161,10 +163,7 @@ const PresenterCard = ({
 
     {/* Info */}
     <View className="p-3">
-      <Text
-        className="text-zinc-900 font-bold text-base"
-        numberOfLines={1}
-      >
+      <Text className="text-zinc-900 font-bold text-base" numberOfLines={1}>
         {item.full_name || item.username}
       </Text>
       {/* Show role/bio */}
@@ -193,30 +192,8 @@ const PresenterCard = ({
 
 export default function PresentersScreen() {
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [presenters, setPresenters] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchPresenters();
-  }, []);
-
-  const fetchPresenters = async () => {
-    try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("role", "presenter")
-        // .eq('is_visible', true) // assuming we might have this later
-        .order("full_name");
-
-      if (error) throw error;
-      setPresenters(data || []);
-    } catch (error) {
-      console.error("Error fetching presenters:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { presenters, loading, refreshing, updating, error, savedAt, refresh } =
+    usePresenters();
 
   const handlePresenterPress = (presenter: any) => {
     // Navigate to presenter detail using slug or ID
@@ -259,11 +236,17 @@ export default function PresentersScreen() {
 
       {/* Info */}
       <View className="p-3">
-        <Text className="text-card-foreground font-bold text-base" numberOfLines={1}>
+        <Text
+          className="text-card-foreground font-bold text-base"
+          numberOfLines={1}
+        >
           {item.full_name || item.username}
         </Text>
         {/* Show bio or generic text */}
-        <Text className="text-muted-foreground text-xs mt-0.5" numberOfLines={1}>
+        <Text
+          className="text-muted-foreground text-xs mt-0.5"
+          numberOfLines={1}
+        >
           {item.bio || "Presenter"}
         </Text>
 
@@ -292,16 +275,25 @@ export default function PresentersScreen() {
     selectedCategory === "all"
       ? presenters
       : presenters.filter((p) => {
-        const cat = Array.isArray(p.presenter_meta)
-          ? p.presenter_meta[0]?.category
-          : p.presenter_meta?.category;
-        return cat?.toLowerCase() === selectedCategory;
-      });
+          const cat = Array.isArray(p.presenter_meta)
+            ? p.presenter_meta[0]?.category
+            : p.presenter_meta?.category;
+          return cat?.toLowerCase() === selectedCategory;
+        });
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <FlatList
         data={filteredPresenters}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void refresh();
+            }}
+            tintColor="#334aff"
+          />
+        }
         renderItem={({ item }) => (
           <PresenterCard
             item={item}
@@ -322,22 +314,32 @@ export default function PresentersScreen() {
                 Your favorite voices on Pie Radio
               </Text>
 
+              <DataStatus
+                error={error}
+                updating={updating}
+                savedAt={savedAt}
+                onRetry={() => {
+                  void refresh();
+                }}
+              />
               {/* Category Filter Pills */}
               <View className="flex-row flex-wrap justify-center gap-2 mb-8">
                 {CATEGORIES.map((cat) => (
                   <TouchableOpacity
                     key={cat.id}
                     onPress={() => setSelectedCategory(cat.id)}
-                    className={`px-4 py-2 rounded-full border-2 ${selectedCategory === cat.id
-                      ? "bg-primary border-primary"
-                      : "bg-white border-zinc-200"
-                      }`}
+                    className={`px-4 py-2 rounded-full border-2 ${
+                      selectedCategory === cat.id
+                        ? "bg-primary border-primary"
+                        : "bg-white border-zinc-200"
+                    }`}
                   >
                     <Text
-                      className={`text-sm font-bold ${selectedCategory === cat.id
-                        ? "text-white"
-                        : "text-zinc-600"
-                        }`}
+                      className={`text-sm font-bold ${
+                        selectedCategory === cat.id
+                          ? "text-white"
+                          : "text-zinc-600"
+                      }`}
                     >
                       {cat.label}
                     </Text>

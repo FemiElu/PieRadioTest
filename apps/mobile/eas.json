@@ -17,6 +17,15 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://eybfcekeksdcnimfkgkc.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5YmZjZWtla3NkY25pbWZrZ2tjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUxOTc4MTYsImV4cCI6MjA4MDc3MzgxNn0.tKWZkNJMeBTpzrrkMJWbJ7iYkZ6b554ykbf-8Xsp4s4"
       }
+    },
+    "startup-test": {
+      "extends": "production",
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://eybfcekeksdcnimfkgkc.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5YmZjZWtla3NkY25pbWZrZ2tjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjUxOTc4MTYsImV4cCI6MjA4MDc3MzgxNn0.tKWZkNJMeBTpzrrkMJWbJ7iYkZ6b554ykbf-8Xsp4s4",
+        "EXPO_PUBLIC_STARTUP_DIAGNOSTICS": "1"
+      }
     }
   },
   "submit": {

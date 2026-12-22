@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
+import {
+  loadPublicData,
+  invalidatePublicData,
+  __resetPublicCacheForTests,
+} from "@/lib/data/public-cache";
+import { isNewsPage } from "@/lib/news/types";
+import { useDataRenderTiming } from "./useDataRenderTiming";
 import { useFocusEffect } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { fetchPublishedNewsCardsPage } from "@/lib/news/queries";
@@ -17,12 +25,10 @@ type UseNewsState = {
   fetchedCount: number;
 };
 
-const NEWS_CACHE_KEY = "news-mvp";
-const newsCache = new Map<string, UseNewsState>();
 const PAGE_SIZE = 12;
 
 export function __resetNewsCacheForTests() {
-  newsCache.clear();
+  __resetPublicCacheForTests();
 }
 
 function pickFeatured(articles: NewsArticleCard[]): NewsArticleCard | null {
@@ -46,7 +52,9 @@ export function useNews() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [prefsReady, setPrefsReady] = useState(false);
+  const preferencesReady = useRef(false);
+  const categoryEdited = useRef(false);
+  const activeQuery = useRef("");
   const [preferences, setPreferences] = useState<NewsPreferences>({
     selectedCategory: "all",
     bookmarkedSlugs: [],
@@ -58,6 +66,11 @@ export function useNews() {
   const requestEpoch = useRef(0);
   const morePending = useRef(false);
   const pageRef = useRef(1);
+  useDataRenderTiming(
+    "news",
+    JSON.stringify([preferences.selectedCategory, searchTerm]),
+    !loading && !error,
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -68,51 +81,41 @@ export function useNews() {
   }, []);
 
   const fetchPage = useCallback(
-    async (targetPage: number, isManualRefresh: boolean) => {
+    async (targetPage: number, force: boolean) => {
       const epoch =
         targetPage === 1 ? ++requestEpoch.current : requestEpoch.current;
       const isCurrent = () =>
         mountedRef.current && epoch === requestEpoch.current;
-      const canUseCache =
-        targetPage === 1 &&
-        preferences.selectedCategory === "all" &&
-        searchTerm.trim() === "";
-      if (canUseCache && newsCache.has(NEWS_CACHE_KEY) && !isManualRefresh) {
-        stateRef.current = newsCache.get(NEWS_CACHE_KEY)!;
+      const search = searchTerm.trim();
+      const query = JSON.stringify([preferences.selectedCategory, search]);
+      if (targetPage === 1 && activeQuery.current !== query) {
+        activeQuery.current = query;
+        stateRef.current = {
+          featured: null,
+          articles: [],
+          total: 0,
+          fetchedCount: 0,
+        };
         setState(stateRef.current);
-        setLoading(false);
-      } else if (targetPage === 1) {
-        setLoading(true);
-      } else {
-        setLoadingMore(true);
       }
-
-      if (isManualRefresh) {
-        setRefreshing(true);
-      }
-
-      try {
-        setError(null);
-        const result = await fetchPublishedNewsCardsPage({
-          page: targetPage,
-          limit: PAGE_SIZE,
-          category: preferences.selectedCategory,
-          search: searchTerm.trim(),
-        });
+      if (targetPage === 1) setLoading(true);
+      else setLoadingMore(true);
+      if (force && targetPage === 1) setRefreshing(true);
+      const apply = (result: {
+        articles: NewsArticleCard[];
+        total: number;
+      }) => {
         if (!isCurrent()) return;
-
         const raw = result.articles;
         const featured =
           targetPage === 1 ? pickFeatured(raw) : stateRef.current.featured;
-        const pageItems =
+        const items =
           targetPage === 1 && featured
             ? raw.filter((article) => article.id !== featured.id)
             : raw;
         const merged =
-          targetPage === 1
-            ? pageItems
-            : [...stateRef.current.articles, ...pageItems];
-        const fetchedCount =
+          targetPage === 1 ? items : [...stateRef.current.articles, ...items];
+        const count =
           (targetPage === 1 ? 0 : stateRef.current.fetchedCount) + raw.length;
         const next = {
           featured,
@@ -120,27 +123,42 @@ export function useNews() {
             new Map(merged.map((article) => [article.id, article])).values(),
           ),
           total: result.total,
-          // An empty page can occur after editorial changes; do not loop forever.
-          fetchedCount: raw.length ? fetchedCount : result.total,
+          fetchedCount: raw.length ? count : result.total,
         };
-
-        if (canUseCache && targetPage === 1) {
-          newsCache.set(NEWS_CACHE_KEY, next);
-        }
-
         stateRef.current = next;
         setState(next);
         pageRef.current = targetPage;
+      };
+      try {
+        setError(null);
+        const result = await loadPublicData({
+          key: `news:${query}:${targetPage}`,
+          operation: "news",
+          load: (signal) =>
+            fetchPublishedNewsCardsPage({
+              page: targetPage,
+              limit: PAGE_SIZE,
+              category: preferences.selectedCategory,
+              search,
+              signal,
+            }),
+          validate: isNewsPage,
+          force,
+          persist: targetPage === 1 && !search,
+          onCached:
+            targetPage === 1
+              ? (cached) => {
+                  if (isCurrent()) {
+                    apply(cached.value);
+                    setLoading(false);
+                  }
+                }
+              : undefined,
+        });
+        apply(result.value);
       } catch (err: unknown) {
-        if (!isCurrent()) return;
-        if (canUseCache && newsCache.has(NEWS_CACHE_KEY) && targetPage === 1) {
-          const cached = newsCache.get(NEWS_CACHE_KEY)!;
-          stateRef.current = cached;
-          setState(cached);
-          setError(null);
-        } else {
+        if (isCurrent())
           setError(err instanceof Error ? err.message : "Failed to load news.");
-        }
       } finally {
         if (isCurrent()) {
           setLoading(false);
@@ -156,13 +174,22 @@ export function useNews() {
     try {
       const saved = await loadNewsPreferences();
       if (mountedRef.current) {
-        preferencesRef.current = saved;
-        setPreferences(saved);
+        const next = categoryEdited.current
+          ? {
+              ...saved,
+              selectedCategory: preferencesRef.current.selectedCategory,
+            }
+          : saved;
+        preferencesRef.current = next;
+        preferencesReady.current = true;
+        setPreferences(next);
+        if (categoryEdited.current) {
+          categoryEdited.current = false;
+          void saveNewsPreferences(next).catch(() => undefined);
+        }
       }
     } catch {
       // A storage read failure should not prevent reading published news.
-    } finally {
-      if (mountedRef.current) setPrefsReady(true);
     }
   }, []);
 
@@ -173,38 +200,43 @@ export function useNews() {
   );
 
   useEffect(() => {
-    if (!prefsReady) return;
     fetchPage(1, false);
-  }, [prefsReady, preferences.selectedCategory, searchTerm, fetchPage]);
+  }, [preferences.selectedCategory, searchTerm, fetchPage]);
 
   useEffect(() => {
-    if (!prefsReady) return;
-
     const channel = supabase
       .channel("mobile_news_feed")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "news_articles" },
         () => {
-          fetchPage(1, false);
+          invalidatePublicData("news:");
+          return fetchPage(1, true);
         },
       )
       .subscribe();
 
     const interval = setInterval(
       () => {
-        fetchPage(1, false);
+        if (AppState.currentState === "active") void fetchPage(1, true);
       },
       5 * 60 * 1000,
+    );
+    const appStateSubscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state === "active") void fetchPage(1, false);
+      },
     );
 
     return () => {
       clearInterval(interval);
+      appStateSubscription.remove();
       if (typeof supabase.removeChannel === "function") {
         supabase.removeChannel(channel);
       }
     };
-  }, [fetchPage, prefsReady]);
+  }, [fetchPage]);
 
   const refresh = useCallback(async () => {
     await fetchPage(1, true);
@@ -230,10 +262,14 @@ export function useNews() {
     const next = { ...preferencesRef.current, selectedCategory: category };
     preferencesRef.current = next;
     setPreferences(next);
-    saveNewsPreferences(next).catch(() => undefined);
+    if (preferencesReady.current)
+      saveNewsPreferences(next).catch(() => undefined);
+    else categoryEdited.current = true;
   }, []);
 
   const toggleBookmark = useCallback(async (slug: string) => {
+    if (!preferencesReady.current)
+      throw new Error("Saved articles are still loading. Please try again.");
     const previous = preferencesRef.current;
     const next = toggleBookmarkedSlug(previous, slug);
     preferencesRef.current = next;

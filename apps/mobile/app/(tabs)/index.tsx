@@ -2,6 +2,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator, Image, ScrollView, Lin
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMobileAudio } from "../../context/mobile-audio-context";
 import { useSchedule } from "../../hooks/useSchedule";
+import { useToday } from "../../hooks/useToday";
 import { useCurrentShow } from "../../hooks/useCurrentShow";
 import { useRecentlyPlayed } from "../../hooks/useRecentlyPlayed";
 import { useSpotlight } from "../../hooks/useSpotlight";
@@ -26,10 +27,7 @@ export default function HomeScreen() {
     const router = useRouter();
 
     // Get today's schedule for "Coming Up Next"
-    const today = useMemo(() => {
-        const d = new Date();
-        return d;
-    }, []);
+    const today = useToday();
     const { schedule, loading: scheduleLoading } = useSchedule(today);
 
     const insets = useSafeAreaInsets();

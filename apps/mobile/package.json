@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
@@ -9,7 +9,8 @@
     "web": "expo start --web",
     "postinstall": "node scripts/apply-expo-av-patch.cjs",
     "test": "jest",
-    "verify:release": "expo export --platform all --clear --source-maps --max-workers 2 --output-dir dist/release-check && node scripts/verify-react-bundle.cjs dist/release-check"
+    "verify:release": "expo export --platform all --clear --source-maps --max-workers 2 --output-dir dist/release-check && node scripts/verify-react-bundle.cjs dist/release-check",
+    "verify:auth-startup": "node scripts/verify-auth-startup.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

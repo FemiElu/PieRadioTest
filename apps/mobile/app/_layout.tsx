@@ -4,8 +4,10 @@ import { StatusBar } from "expo-status-bar";
 import { MobileAudioProvider } from "../context/mobile-audio-context";
 import { AuthProvider } from "../context/auth-context";
 import { usePushNotifications } from "../hooks/usePushNotifications";
+import { useAuthRefresh } from "../hooks/useAuthRefresh";
 
 export default function RootLayout() {
+    useAuthRefresh();
     usePushNotifications();
 
     return (
