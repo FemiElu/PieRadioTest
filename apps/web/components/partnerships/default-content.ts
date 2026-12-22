@@ -81,16 +81,17 @@ export function getPartnershipPublishIssues(input: CreatePartnershipInput): stri
     const c = input.content;
     const options = getPartnershipOptions(c);
     const issues: string[] = [];
-    const [primary, second] = getPartnershipOrganizations(input);
+    const [primary] = getPartnershipOrganizations(input);
     const images = [c.hero.background, c.hero.stationLogo, primary.logo, c.event.flyer, ...c.gallery.images];
     if (images.some((image) => !image.src.trim() || !image.alt.trim())) {
         issues.push("Upload every required image and add descriptive alt text before publishing.");
     }
     if (!primary.name.trim()) issues.push("Enter the partner name before publishing.");
-    if (second) {
-        if (!second.name.trim()) issues.push("Enter the second organization’s name before publishing.");
-        if (!second.logo.src.trim() || !second.logo.alt.trim()) {
-            issues.push("Add the second organization’s logo and descriptive alt text before publishing.");
+    for (const [partner, label] of [[c.hero.secondPartner, "second"], [c.hero.thirdPartner, "third"]] as const) {
+        if (!partner) continue;
+        if (!partner.name.trim()) issues.push(`Enter the ${label} organization’s name before publishing.`);
+        if (!partner.logo.src.trim() || !partner.logo.alt.trim()) {
+            issues.push(`Add the ${label} organization’s logo and descriptive alt text before publishing.`);
         }
     }
     if (c.gallery.images.length === 0) issues.push("Add at least one gallery image before publishing.");

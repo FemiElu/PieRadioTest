@@ -19,7 +19,8 @@ export function summarizePartnership(row: PartnershipPageRow): PartnershipSummar
     const organizationThumbnail = organizations.map(({ logo }) => safeImage(logo.src)).find(Boolean);
     return {
         id: row.id, title: row.title, slug: row.slug, brand_name: row.brand_name,
-        second_partner_name: organizations[1]?.name.trim() || undefined,
+        second_partner_name: parsed.success ? parsed.data.content.hero.secondPartner?.name.trim() || undefined : undefined,
+        third_partner_name: parsed.success ? parsed.data.content.hero.thirdPartner?.name.trim() || undefined : undefined,
         status: row.status as PartnershipStatus, updated_at: row.updated_at,
         thumbnail_url: safeImage(row.social_image_url) ?? (parsed.success
             ? safeImage(parsed.data.content.hero.background.src) ?? organizationThumbnail ?? null

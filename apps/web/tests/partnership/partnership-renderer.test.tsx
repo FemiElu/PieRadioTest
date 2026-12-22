@@ -59,6 +59,27 @@ describe("PartnershipPageView", () => {
         expect(screen.getAllByText("×", { exact: true })).toHaveLength(2);
     });
 
+    it.each([true, false])("renders three partners and Pie Radio in order when preview is %s", (preview) => {
+        const content = structuredClone(page.content);
+        content.hero.partnerLogo = { src: "/assets/sample.png", alt: "Sample logo" };
+        content.hero.secondPartner = { name: "Community Trust", logo: { src: "/assets/trust.png", alt: "Community Trust logo" } };
+        content.hero.thirdPartner = { name: "Event Studio", logo: { src: "/assets/studio.png", alt: "Event Studio logo" } };
+        const { rerender } = render(<PartnershipPageView page={{ ...page, content }} preview={preview} />);
+
+        expect(screen.getByText("Sample × Community Trust × Event Studio × Pie Radio")).toBeInTheDocument();
+        expect(screen.getAllByRole("img").map(image => image.getAttribute("alt"))).toEqual([
+            "Pie Radio logo", "Sample logo", "Community Trust logo", "Event Studio logo",
+        ]);
+        expect(screen.getAllByText("×", { exact: true })).toHaveLength(3);
+
+        content.hero.secondPartner = null;
+        rerender(<PartnershipPageView page={{ ...page, content }} preview={preview} />);
+        expect(screen.getByText("Sample × Event Studio × Pie Radio")).toBeInTheDocument();
+        expect(screen.queryByRole("img", { name: "Community Trust logo" })).not.toBeInTheDocument();
+        expect(screen.getByRole("img", { name: "Event Studio logo" })).toBeInTheDocument();
+        expect(screen.getAllByText("×", { exact: true })).toHaveLength(2);
+    });
+
     it.each(["off", "closed", "open"] as const)("renders the event flyer when the waitlist is %s", (waitlist) => {
         const content = createDefaultPartnership().content;
         content.options = { waitlist, pressRelease: false, radioShow: false };

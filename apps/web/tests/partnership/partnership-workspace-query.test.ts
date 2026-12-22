@@ -77,4 +77,14 @@ describe("the shared partnership workspace", () => {
         const result = summarizePartnership({ ...row("draft-with-partners"), content: draft.content });
         expect(result).toMatchObject({ brand_name: "Partner brand", second_partner_name: "Community Trust", thumbnail_url: "/trust.png" });
     });
+
+    it("keeps the third organization in its slot when the second is removed", () => {
+        const draft = createDefaultPartnership();
+        draft.content.hero.secondPartner = null;
+        draft.content.hero.thirdPartner = { name: "Event Studio", logo: { src: "/studio.png", alt: "Event Studio logo" } };
+        const result = summarizePartnership({ ...row("draft-with-third-partner"), content: draft.content });
+        expect(result).toMatchObject({ third_partner_name: "Event Studio", thumbnail_url: "/studio.png" });
+        expect(result.second_partner_name).toBeUndefined();
+        expect(result.publish_issues).not.toContain(expect.stringContaining("second organization"));
+    });
 });

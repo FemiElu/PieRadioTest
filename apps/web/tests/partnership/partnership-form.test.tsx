@@ -121,12 +121,16 @@ describe("saving a partnership page", () => {
         expect(body.content.hero.pressHref).toBe("/press/campaign");
     });
 
-    it("saves an incomplete second organization, reopens it, and sends an explicit removal", async () => {
+    it.each(["second", "third"] as const)("saves and reopens the %s organization, then removes it independently", async (ordinal) => {
+        const field = ordinal === "second" ? "secondPartner" : "thirdPartner";
+        const label = ordinal === "second" ? "Second" : "Third";
+        const otherField = ordinal === "second" ? "thirdPartner" : "secondPartner";
         const version = "2026-11-04T10:00:00.000Z";
         const initialData: PartnershipPage = {
             ...createDefaultPartnership(), id: "saved-page", created_by: "admin-id",
             created_at: version, updated_at: version, published_at: null,
         };
+        initialData.content.hero[otherField] = { name: "Existing partner", logo: { src: "/existing.png", alt: "Existing partner logo" } };
         let saved = initialData;
         const fetch = vi.fn(async (_url: string, options?: RequestInit) => {
             if (options?.method !== "PATCH") return Response.json({ episodes: [] });
@@ -135,23 +139,25 @@ describe("saving a partnership page", () => {
         });
         vi.stubGlobal("fetch", fetch);
         const editor = render(<PartnershipForm initialData={initialData} />);
-        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
-        fireEvent.change(screen.getByLabelText("Second organization name"), { target: { value: "Community Trust" } });
-        expect(screen.queryByRole("button", { name: "Add second organization" })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: `Add ${ordinal} organization` }));
+        fireEvent.change(screen.getByLabelText(`${label} organization name`), { target: { value: "Community Trust" } });
+        expect(screen.queryByRole("button", { name: `Add ${ordinal} organization` })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
         await screen.findAllByText(/Saved at /);
-        expect(saved.content.hero.secondPartner).toEqual({ name: "Community Trust", logo: { src: "", alt: "" } });
+        expect(saved.content.hero[field]).toEqual({ name: "Community Trust", logo: { src: "", alt: "" } });
 
         editor.unmount();
         render(<PartnershipForm initialData={saved} />);
-        expect(screen.getByLabelText("Second organization name")).toHaveValue("Community Trust");
-        fireEvent.click(screen.getByRole("button", { name: "Remove second organization" }));
+        expect(screen.getByLabelText(`${label} organization name`)).toHaveValue("Community Trust");
+        fireEvent.click(screen.getByRole("button", { name: `Remove ${ordinal} organization` }));
         fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
-        await waitFor(() => expect(saved.content.hero.secondPartner).toBeNull());
+        await waitFor(() => expect(saved.content.hero[field]).toBeNull());
+        expect(saved.content.hero[otherField]).toEqual(initialData.content.hero[otherField]);
         await screen.findAllByText(/Saved at /);
     });
 
-    it("ignores a late logo upload after removing and adding a second organization", async () => {
+    it.each(["second", "third"] as const)("ignores a late logo upload after replacing the %s organization", async (ordinal) => {
+        const label = ordinal === "second" ? "Second" : "Third";
         const version = "2026-11-04T10:00:00.000Z";
         const initialData: PartnershipPage = {
             ...createDefaultPartnership(), id: "saved-page", created_by: "admin-id",
@@ -164,17 +170,17 @@ describe("saving a partnership page", () => {
         vi.stubGlobal("fetch", fetch);
         render(<PartnershipForm initialData={initialData} />);
         await screen.findByText("No mixes uploaded yet.");
-        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
-        fireEvent.change(screen.getByLabelText("Choose Second organization logo image"), {
+        fireEvent.click(screen.getByRole("button", { name: `Add ${ordinal} organization` }));
+        fireEvent.change(screen.getByLabelText(`Choose ${label} organization logo image`), {
             target: { files: [new File(["logo"], "logo.png", { type: "image/png" })] },
         });
         expect(fetch).toHaveBeenCalledWith("/api/admin/partnerships/saved-page/upload", expect.objectContaining({ method: "POST" }));
-        fireEvent.click(screen.getByRole("button", { name: "Remove second organization" }));
-        fireEvent.click(screen.getByRole("button", { name: "Add second organization" }));
-        fireEvent.change(screen.getByLabelText("Second organization name"), { target: { value: "Another organization" } });
+        fireEvent.click(screen.getByRole("button", { name: `Remove ${ordinal} organization` }));
+        fireEvent.click(screen.getByRole("button", { name: `Add ${ordinal} organization` }));
+        fireEvent.change(screen.getByLabelText(`${label} organization name`), { target: { value: "Another organization" } });
         await act(async () => finishUpload(Response.json({ src: "/assets/old-logo.png" })));
-        expect(screen.getByLabelText("Second organization logo image URL")).toHaveValue("");
-        expect(screen.getByLabelText("Second organization name")).toHaveValue("Another organization");
+        expect(screen.getByLabelText(`${label} organization logo image URL`)).toHaveValue("");
+        expect(screen.getByLabelText(`${label} organization name`)).toHaveValue("Another organization");
     });
 
     it("requires a campaign URL instead of silently reusing a shared default", async () => {
